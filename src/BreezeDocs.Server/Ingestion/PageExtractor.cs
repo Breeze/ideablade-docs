@@ -19,7 +19,7 @@ public static class PageExtractor
     /// Part of every page's hash. Increase it when the extractor or the chunker changes its
     /// output, and the next update processes every page again.
     /// </summary>
-    public const int PipelineVersion = 3;
+    public const int PipelineVersion = 4;
 
     public static IHtmlDocument Parse(string html, Uri url)
     {
@@ -40,6 +40,7 @@ public static class PageExtractor
         if (root is null)
             return null;
 
+        var converter = new HtmlToMarkdown(url);
         var sections = new List<DocSection>();
         var (level, heading, anchor) = (0, "", (string?)null);
         var blocks = new List<string>();
@@ -63,7 +64,7 @@ public static class PageExtractor
                 {
                     Flush();
                     level = child.LocalName[1] - '0';
-                    heading = HtmlToMarkdown.Inline(child);
+                    heading = converter.Heading(child);
                     anchor = child.Id;
                     blocks = [];
                 }
@@ -73,7 +74,7 @@ public static class PageExtractor
                 }
                 else
                 {
-                    blocks.AddRange(HtmlToMarkdown.Blocks(child).Where(b => b.Length > 0));
+                    blocks.AddRange(converter.Blocks(child));
                 }
             }
         }

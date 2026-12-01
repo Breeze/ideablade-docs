@@ -1,11 +1,14 @@
 using System.Net;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using BreezeDocs.Server.Data;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 
 namespace BreezeDocs.Server.Embeddings;
 
+/// <summary>
+/// Also the key of the generator that is used. A search doesn't retry, so that nobody has to wait
+/// for a service that is away; ingestion does.
+/// </summary>
 public enum EmbeddingInput { Query, Document }
 
 public class EmbeddingOptions
@@ -28,83 +31,53 @@ public record EmbeddingResult(IReadOnlyList<float[]> Vectors, long TokensUsed);
 /// <summary>The message is meant for an admin.</summary>
 public class EmbeddingException(string message, Exception? inner = null) : Exception(message, inner);
 
-/// <summary>
-/// Turns text into vectors with a local Ollama model: free, and nothing leaves the machine.
-/// This class is the only one that knows which service makes the vectors.
-/// </summary>
-public class EmbeddingClient(HttpClient http, IOptions<EmbeddingOptions> options)
+/// <summary>What the store needs from an embedding model. HttpSetup says which service it runs on.</summary>
+public class EmbeddingClient(
+    [FromKeyedServices(EmbeddingInput.Query)] IEmbeddingGenerator<string, Embedding<float>> queries,
+    [FromKeyedServices(EmbeddingInput.Document)] IEmbeddingGenerator<string, Embedding<float>> documents,
+    IOptions<EmbeddingOptions> options)
 {
     private readonly EmbeddingOptions _options = options.Value;
 
     /// <summary>Stored with every vector; a change makes the next update embed everything again.</summary>
     public string ModelId => $"ollama/{_options.Model}/{DocsDbContext.EmbeddingDimensions}";
 
-    /// <param name="attempts">1 for a search, which shouldn't keep anyone waiting; more for ingestion.</param>
     public async Task<EmbeddingResult> EmbedAsync(
-        IReadOnlyList<string> texts, EmbeddingInput input, int attempts, CancellationToken cancellationToken)
+        IReadOnlyList<string> texts, EmbeddingInput input, CancellationToken cancellationToken)
     {
-        var request = new EmbeddingRequest(
-            _options.Model,
-            input == EmbeddingInput.Query ? [.. texts.Select(t => _options.QueryPrefix + t)] : texts,
-            DocsDbContext.EmbeddingDimensions,
-            // Fail on a text that is too long, rather than silently leaving out its end.
-            Truncate: false);
-
-        for (var attempt = 1; ; attempt++)
+        var isQuery = input == EmbeddingInput.Query;
+        var generationOptions = new EmbeddingGenerationOptions
         {
-            try
-            {
-                using var response = await http.PostAsJsonAsync(
-                    new Uri(_options.BaseUrl, "api/embed"), request, cancellationToken);
-                if (response.IsSuccessStatusCode)
-                    return Validate(
-                        await response.Content.ReadFromJsonAsync<EmbeddingResponse>(cancellationToken), texts.Count);
+            Dimensions = DocsDbContext.EmbeddingDimensions,
+            // Fail on a text that is too long, rather than silently leaving out its end.
+            // OllamaSharp only reads it here: it ignores RawRepresentationFactory.
+            AdditionalProperties = new() { ["truncate"] = false },
+        };
 
-                // A 4xx (an unknown model, a text that is too long) won't pass by itself.
-                if ((int)response.StatusCode < 500 || attempt >= attempts)
-                    throw new EmbeddingException(await DescribeAsync(response, cancellationToken));
-            }
-            catch (JsonException ex)
-            {
-                throw new EmbeddingException("Ollama returned a response that can't be read.", ex);
-            }
-            catch (Exception ex) when (
-                (ex is HttpRequestException or TaskCanceledException) && !cancellationToken.IsCancellationRequested)
-            {
-                if (attempt >= attempts)
-                    throw new EmbeddingException(
-                        $"Could not get an answer from Ollama at {_options.BaseUrl}. Is it running? ({ex.Message})", ex);
-            }
-            await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt)), cancellationToken);
+        GeneratedEmbeddings<Embedding<float>> result;
+        try
+        {
+            result = await (isQuery ? queries : documents).GenerateAsync(
+                isQuery ? texts.Select(t => _options.QueryPrefix + t) : texts, generationOptions, cancellationToken);
         }
-    }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            throw new EmbeddingException($"Ollama doesn't have the model. Run: ollama pull {_options.Model}", ex);
+        }
+        // Anything the generator throws means that there are no vectors. Its exceptions depend on
+        // the library, and on the retries below it.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new EmbeddingException(
+                $"Ollama at {_options.BaseUrl} could not embed the text. Is it running? ({ex.Message})", ex);
+        }
 
-    private EmbeddingResult Validate(EmbeddingResponse? response, int expected)
-    {
-        var vectors = response?.Embeddings ?? [];
-        if (vectors.Count != expected)
-            throw new EmbeddingException($"Ollama returned {vectors.Count} vectors for {expected} texts.");
+        var vectors = result.Select(e => e.Vector.ToArray()).ToList();
+        if (vectors.Count != texts.Count)
+            throw new EmbeddingException($"{_options.Model} returned {vectors.Count} vectors for {texts.Count} texts.");
         if (vectors.Find(v => v.Length != DocsDbContext.EmbeddingDimensions) is { } wrong)
             throw new EmbeddingException(
                 $"{_options.Model} returned {wrong.Length} dimensions; the store needs {DocsDbContext.EmbeddingDimensions}.");
-        return new EmbeddingResult(vectors, response!.PromptEvalCount);
+        return new EmbeddingResult(vectors, result.Usage?.InputTokenCount ?? 0);
     }
-
-    private async Task<string> DescribeAsync(HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return $"Ollama doesn't have the model. Run: ollama pull {_options.Model}";
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
-        return $"Ollama answered {(int)response.StatusCode}: {(body.Length > 500 ? body[..500] : body)}";
-    }
-
-    private record EmbeddingRequest(
-        [property: JsonPropertyName("model")] string Model,
-        [property: JsonPropertyName("input")] IReadOnlyList<string> Input,
-        [property: JsonPropertyName("dimensions")] int Dimensions,
-        [property: JsonPropertyName("truncate")] bool Truncate);
-
-    private record EmbeddingResponse(
-        [property: JsonPropertyName("embeddings")] List<float[]> Embeddings,
-        [property: JsonPropertyName("prompt_eval_count")] long PromptEvalCount);
 }

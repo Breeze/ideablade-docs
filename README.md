@@ -13,7 +13,8 @@ Admin client ──OAuth 2.1──> /api  ingestion, pages, search, users ──
 |---|---|
 | Server | ASP.NET Core on .NET 10, the MCP C# SDK |
 | Store | PostgreSQL 18 with pgvector, in Docker |
-| Embeddings | `qwen3-embedding:0.6b` on a local Ollama, 1024 dimensions: free, no API key, and nothing leaves the machine |
+| Embeddings | `qwen3-embedding:0.6b` on a local Ollama, 1024 dimensions: free, no API key, and nothing leaves the machine. Called through OllamaSharp and .NET's `IEmbeddingGenerator` |
+| Ingestion | AngleSharp reads the HTML, ReverseMarkdown converts it, and Microsoft.Extensions.Http.Resilience retries requests. The crawler, the chunker and the updates are this project's own (see [Why not an ingestion library?](#why-not-an-ingestion-library)) |
 | Sign-in | OpenIddict with ASP.NET Core Identity; the server is its own authorization server |
 | Admin client | Angular 22, zoneless, with `oidc-client-ts` |
 
@@ -81,8 +82,17 @@ The **Ingestion** screen starts and cancels runs, shows their progress and what 
 - **Only real changes count.** "Defined in" links contain the commit the site was built from, so every publish changes every API page. [HtmlToMarkdown.cs](src/BreezeDocs.Server/Ingestion/HtmlToMarkdown.cs) leaves them out. When a page does change, its unchanged chunks keep their vectors. An update without changes takes about 4 seconds.
 - **A run changes everything or nothing.** Pages are read and embedded first, then stored in one transaction. If a page can't be read (other than a 404), or embedding fails, the store stays as it was.
 - **Many missing pages need approval.** An update or rebuild that would remove more than 20% of the pages stops, because a half-published site looks the same as one with deleted pages. If they really are gone, click **Remove the pages** on the failed run.
-- **After changing the extractor or the chunker,** increase `PipelineVersion` in [PageExtractor.cs](src/BreezeDocs.Server/Ingestion/PageExtractor.cs). The next update then processes every page again, but only embeds chunks whose text is different.
-- **After changing the model** (`Embeddings:Model`), run an update, which embeds everything again. Until then, old chunks are only found by keyword. The model must be able to return 1024 dimensions; another size needs a migration. Set `Embeddings:QueryPrefix` to what the new model expects.
+- **After changing the HTML conversion, the extractor or the chunker, or updating ReverseMarkdown,** increase `PipelineVersion` in [PageExtractor.cs](src/BreezeDocs.Server/Ingestion/PageExtractor.cs). The next update then processes every page again, but only embeds chunks whose text is different.
+- **After changing the model** (`Embeddings:Model`), run an update, which embeds everything again. Until then, old chunks are only found by keyword. The model must be able to return 1024 dimensions; another size needs a migration. Set `Embeddings:QueryPrefix` to what the new model expects. To use another service instead of Ollama, register its `IEmbeddingGenerator` in [HttpSetup.cs](src/BreezeDocs.Server/HttpSetup.cs). Also change what [EmbeddingClient.cs](src/BreezeDocs.Server/Embeddings/EmbeddingClient.cs) says about Ollama: the model id, the error messages and the `truncate` option.
+
+### Why not an ingestion library?
+
+In November 2026, Microsoft.Extensions.DataIngestion was still a preview. Going by its source on the `main` branch at the time:
+
+- `HeaderChunker` starts a new chunk at every heading, which separates a method from its parameters and return value. It can also split a code block to fill up a chunk, without repeating the code fences.
+- `VectorStoreWriter` replaces one document at a time, chunk by chunk. It doesn't skip unchanged text, remove pages that are gone from the site, or store a whole run in one transaction.
+
+Its chunkers are worth another look once it's stable: compare them with this one using the retrieval check below.
 
 ## Search
 

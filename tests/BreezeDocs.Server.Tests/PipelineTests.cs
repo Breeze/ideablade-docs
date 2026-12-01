@@ -9,6 +9,7 @@ using BreezeDocs.Server.Search;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using OllamaSharp;
 using Pgvector.EntityFrameworkCore;
 using Testcontainers.PostgreSql;
 using Xunit;
@@ -83,10 +84,12 @@ public sealed class FakeWeb : HttpMessageHandler
         var body = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
         var texts = body.GetProperty("input").EnumerateArray().Select(t => t.GetString()!).ToList();
         // The pipeline's own first call, which checks that Ollama is there, always works.
-        if (EmbeddingFails && texts is not ["test"])
+        var isFirstCall = texts is [var only] && only.EndsWith("Query: test", StringComparison.Ordinal);
+        if (EmbeddingFails && !isFirstCall)
             return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("broken") };
 
-        Embedded.AddRange(texts.Where(t => t != "test"));
+        if (!isFirstCall)
+            Embedded.AddRange(texts);
         return new HttpResponseMessage
         {
             Content = JsonContent.Create(new { embeddings = texts.Select(Vector), prompt_eval_count = texts.Count }),
@@ -292,6 +295,11 @@ public sealed class PipelineTests(PostgresFixture postgres) : IClassFixture<Post
 
     private HttpClient NewHttpClient() => new(_web, disposeHandler: false);
 
-    private EmbeddingClient NewEmbeddingClient() => new(NewHttpClient(),
-        Options.Create(new EmbeddingOptions { BaseUrl = new Uri("http://ollama.test/"), Model = _model }));
+    private EmbeddingClient NewEmbeddingClient()
+    {
+        var http = NewHttpClient();
+        http.BaseAddress = new Uri("http://ollama.test/");
+        var ollama = new OllamaApiClient(http, _model);
+        return new EmbeddingClient(ollama, ollama, Options.Create(new EmbeddingOptions { Model = _model }));
+    }
 }

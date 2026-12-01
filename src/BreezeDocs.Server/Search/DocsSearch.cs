@@ -67,7 +67,7 @@ public partial class DocsSearch(DocsDbContext db, EmbeddingClient embeddings, IL
     {
         try
         {
-            var embedded = await embeddings.EmbedAsync([query], EmbeddingInput.Query, attempts: 1, cancellationToken);
+            var embedded = await embeddings.EmbedAsync([query], EmbeddingInput.Query, cancellationToken);
             var vector = new Vector(embedded.Vectors[0]);
             var ids = await chunks
                 .Where(c => c.EmbeddingModel == embeddings.ModelId)

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Serialization;
+using BreezeDocs.Server;
 using BreezeDocs.Server.Api;
 using BreezeDocs.Server.Auth;
 using BreezeDocs.Server.Data;
@@ -26,13 +27,7 @@ services.ConfigureHttpJsonOptions(options =>
 
 services.Configure<SourceOptions>(builder.Configuration.GetSection(SourceOptions.Section));
 services.Configure<EmbeddingOptions>(builder.Configuration.GetSection(EmbeddingOptions.Section));
-services.AddHttpClient<SiteCrawler>(client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(30);
-    client.DefaultRequestHeaders.UserAgent.ParseAdd("docs-ingestion/1.0");
-});
-// The first request after a pause also loads the model, which can take a while on a laptop.
-services.AddHttpClient<EmbeddingClient>(client => client.Timeout = TimeSpan.FromMinutes(3));
+services.AddSiteAndOllama();
 services.AddScoped<IngestionPipeline>();
 services.AddScoped<DocsSearch>();
 services.AddSingleton<IngestionService>();

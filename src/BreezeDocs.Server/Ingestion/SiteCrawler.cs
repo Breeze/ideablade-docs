@@ -14,8 +14,6 @@ public class CrawlException(string message, Exception? inner = null) : Exception
 /// </summary>
 public class SiteCrawler(HttpClient http, IOptions<SourceOptions> options, ILogger<SiteCrawler> logger)
 {
-    private const int Attempts = 3;
-
     public async Task<IReadOnlyList<ExtractedPage>> CrawlAsync(
         Func<int, Task> onProgress, CancellationToken cancellationToken)
     {
@@ -57,41 +55,44 @@ public class SiteCrawler(HttpClient http, IOptions<SourceOptions> options, ILogg
     private async Task<(ExtractedPage?, IReadOnlyList<Uri>)> FetchAsync(
         Uri url, Uri baseUrl, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; ; attempt++)
+        if (await DownloadAsync(url, baseUrl, cancellationToken) is not var (pageUrl, html))
+            return (null, []);
+
+        using var document = PageExtractor.Parse(html, pageUrl);
+        var links = document.QuerySelectorAll("a[href]").OfType<IHtmlAnchorElement>()
+            .Select(a => Uri.TryCreate(a.Href, UriKind.Absolute, out var link) ? Normalize(link, baseUrl) : null)
+            .OfType<Uri>()
+            .Distinct()
+            .ToList();
+        var path = pageUrl.AbsolutePath[baseUrl.AbsolutePath.Length..];
+        return (PageExtractor.Extract(document, pageUrl, path), links);
+    }
+
+    /// <summary>Null if there is no page at the address. HttpSetup says what is retried first.</summary>
+    private async Task<(Uri PageUrl, string Html)?> DownloadAsync(
+        Uri url, Uri baseUrl, CancellationToken cancellationToken)
+    {
+        try
         {
-            try
+            using var response = await http.GetAsync(url, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound && url != baseUrl)
             {
-                using var response = await http.GetAsync(url, cancellationToken);
-                if (response.StatusCode == HttpStatusCode.NotFound && url != baseUrl)
-                {
-                    logger.LogWarning("Dead link on the site: {Url}", url);
-                    return (null, []);
-                }
-                response.EnsureSuccessStatusCode();
-
-                // After a redirect, the page belongs to the address it was served from.
-                var finalUrl = response.RequestMessage?.RequestUri ?? url;
-                if (Normalize(finalUrl, baseUrl) is not { } pageUrl
-                    || response.Content.Headers.ContentType?.MediaType != "text/html")
-                    return (null, []);
-
-                var html = await response.Content.ReadAsStringAsync(cancellationToken);
-                using var document = PageExtractor.Parse(html, pageUrl);
-                var links = document.QuerySelectorAll("a[href]").OfType<IHtmlAnchorElement>()
-                    .Select(a => Uri.TryCreate(a.Href, UriKind.Absolute, out var link) ? Normalize(link, baseUrl) : null)
-                    .OfType<Uri>()
-                    .Distinct()
-                    .ToList();
-                var path = pageUrl.AbsolutePath[baseUrl.AbsolutePath.Length..];
-                return (PageExtractor.Extract(document, pageUrl, path), links);
+                logger.LogWarning("Dead link on the site: {Url}", url);
+                return null;
             }
-            catch (Exception ex) when (
-                (ex is HttpRequestException or TaskCanceledException) && !cancellationToken.IsCancellationRequested)
-            {
-                if (attempt == Attempts)
-                    throw new CrawlException($"Could not read {url}: {ex.Message}", ex);
-                await Task.Delay(TimeSpan.FromSeconds(attempt * 2), cancellationToken);
-            }
+            response.EnsureSuccessStatusCode();
+
+            // After a redirect, the page belongs to the address it was served from.
+            var finalUrl = response.RequestMessage?.RequestUri ?? url;
+            return Normalize(finalUrl, baseUrl) is { } pageUrl
+                && response.Content.Headers.ContentType?.MediaType == "text/html"
+                ? (pageUrl, await response.Content.ReadAsStringAsync(cancellationToken))
+                : null;
+        }
+        // Whatever went wrong, this page is missing. The exceptions depend on the retries below.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new CrawlException($"Could not read {url}: {ex.Message}", ex);
         }
     }
 

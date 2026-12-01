@@ -47,6 +47,50 @@ public class ExtractionTests
     }
 
     [Fact]
+    public void Text_is_not_escaped_except_where_it_would_break_a_table()
+    {
+        var page = Extract(
+            """
+            <h1>Thing</h1>
+            <p>Returns Promise&lt;T[]&gt; for my_property_name * 2.</p>
+            <table><thead><tr><th>A</th></tr></thead><tbody><tr><td>string | null</td></tr></tbody></table>
+            """);
+
+        Assert.Contains("Returns Promise<T[]> for my_property_name * 2.", page.Markdown);
+        Assert.Contains("| string \\| null |", page.Markdown);
+    }
+
+    [Fact]
+    public void A_link_within_the_page_gets_the_address_of_the_page() =>
+        Assert.Contains($"[Below]({Url}#below)", Extract("<h1>Thing</h1><p><a href=\"#below\">Below</a></p>").Markdown);
+
+    [Fact]
+    public void What_is_only_there_for_show_is_left_out()
+    {
+        var page = Extract(
+            """
+            <h1><s>Interface: Thing</s></h1><p>One.</p><hr><p>Two.</p>
+            <div class="language-"><pre><code>plain</code></pre></div>
+            """);
+
+        Assert.Equal("Interface: Thing", page.Title);
+        Assert.Equal("# Interface: Thing\n\nOne.\n\nTwo.\n\n```\nplain\n```", page.Markdown);
+    }
+
+    [Fact]
+    public void A_code_group_keeps_the_labels_of_its_tabs()
+    {
+        var page = Extract(
+            """
+            <h1>Thing</h1>
+            <div class="vp-code-group"><div class="tabs"><input type="radio"><label>npm</label><input type="radio"><label>yarn</label></div>
+            <div class="blocks"><div class="language-sh"><pre><code>npm i</code></pre></div><div class="language-sh"><pre><code>yarn add</code></pre></div></div></div>
+            """);
+
+        Assert.Equal("# Thing\n\nnpm:\n\n```sh\nnpm i\n```\n\nyarn:\n\n```sh\nyarn add\n```", page.Markdown);
+    }
+
+    [Fact]
     public void A_long_page_is_split_by_heading_and_loses_nothing()
     {
         var code = string.Join('\n', Enumerable.Range(0, 600).Select(i => $"line {i};"));
