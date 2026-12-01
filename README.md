@@ -60,6 +60,8 @@ claude mcp add --transport http --scope user breeze-docs http://localhost:5280/m
 
 Start a new session, run `/mcp`, choose `breeze-docs` and authenticate. Any user may connect, not only administrators. `--scope user` makes it available in every project, not only in the current folder.
 
+The [breeze-docs skill](.claude/skills/breeze-docs/SKILL.md) tells Claude to use these tools for anything about Breeze. In this repo, Claude Code finds it by itself. For another project, copy the `.claude/skills/breeze-docs` folder to the same place there. To use it in all your projects, copy it to `~/.claude/skills/`. The skill expects the MCP server to be called `breeze-docs`, because that's part of the tools' names. If yours has another name or address, change it in the skill.
+
 Claude on the web and the custom connectors in Claude Desktop connect from Anthropic's cloud, so they can't reach `localhost`. They need the server to be hosted (see [Hosting](#hosting)).
 
 | Tool | What it does |
