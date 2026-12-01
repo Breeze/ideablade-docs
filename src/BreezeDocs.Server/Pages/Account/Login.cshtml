@@ -1,0 +1,16 @@
+@page "/account/login"
+@model LoginModel
+@{ ViewData["Title"] = "Sign in"; }
+<h1>Sign in to Breeze docs</h1>
+<form method="post">
+    <input type="hidden" asp-for="ReturnUrl" />
+    @if (Model.Error is not null)
+    {
+        <p class="error" role="alert">@Model.Error</p>
+    }
+    <label asp-for="Email">Email</label>
+    <input asp-for="Email" type="email" autocomplete="username" required autofocus />
+    <label asp-for="Password">Password</label>
+    <input asp-for="Password" type="password" autocomplete="current-password" required />
+    <button type="submit">Sign in</button>
+</form>

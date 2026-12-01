@@ -1,0 +1,134 @@
+using System.Net;
+using BreezeDocs.Server.Auth;
+using BreezeDocs.Server.Ingestion;
+using Xunit;
+
+namespace BreezeDocs.Server.Tests;
+
+public class ExtractionTests
+{
+    private static readonly Uri Url = new("https://docs.test/breeze/api/classes/Thing");
+
+    private static ExtractedPage Extract(string body) => PageExtractor.Extract(
+        PageExtractor.Parse($"<html><head></head><body><main><div class=\"vp-doc\"><div>{body}</div></div></main></body></html>", Url),
+        Url, "api/classes/Thing")!;
+
+    [Fact]
+    public void The_commit_a_page_was_built_from_does_not_change_its_hash()
+    {
+        static string Body(char commit, int line) =>
+            $"""
+            <h1>Thing</h1>
+            <p>Defined in: <a href="https://github.com/Breeze/x/blob/{new string(commit, 40)}/src/a.ts#L{line}">src/a.ts:{line}</a></p>
+            <p>See <a href="https://github.com/Breeze/x/blob/{new string(commit, 40)}/src/b.ts">the source</a>.</p>
+            """;
+
+        var page = Extract(Body('a', 1));
+        Assert.Equal(page.ContentHash, Extract(Body('b', 2)).ContentHash);
+        Assert.Equal("# Thing\n\nSee the source.", page.Markdown);
+    }
+
+    [Fact]
+    public void Code_lists_tables_and_links_become_Markdown()
+    {
+        var page = Extract(
+            """
+            <h1 id="thing">Thing <a class="header-anchor" href="#thing">&#8203;</a></h1>
+            <div class="language-ts"><button class="copy"></button><span class="lang">ts</span><pre><code><span class="line">const a = 1;</span>
+            <span class="line">  a &lt; 2;</span></code></pre></div>
+            <ul><li>One<ul><li>Inner</li></ul></li><li><a href="./Other">Other</a></li></ul>
+            <table><tr><th>A</th></tr><tr><td><code>x | y</code></td></tr></table>
+            """);
+
+        Assert.Equal("Thing", page.Title);
+        Assert.Contains("```ts\nconst a = 1;\n  a < 2;\n```", page.Markdown);
+        Assert.Contains("- One\n  - Inner\n- [Other](https://docs.test/breeze/api/classes/Other)", page.Markdown);
+        Assert.Contains("| A |\n| --- |\n| `x \\| y` |", page.Markdown);
+    }
+
+    [Fact]
+    public void A_long_page_is_split_by_heading_and_loses_nothing()
+    {
+        var code = string.Join('\n', Enumerable.Range(0, 600).Select(i => $"line {i};"));
+        var chunks = Chunker.Split(Extract(
+            $"""
+            <h1>Thing</h1><p>Intro.</p>
+            <h2 id="methods">Methods</h2>
+            <h3 id="run">run()</h3><p>{new string('r', 2500)}</p><h4>Returns</h4><p>Nothing.</p>
+            <h3 id="stop">stop()</h3><div class="language-ts"><pre><code>{code}</code></pre></div>
+            """));
+
+        Assert.All(chunks, chunk => Assert.InRange(chunk.Content.Length, 1, Chunker.MaxLength));
+        var run = Assert.Single(chunks, c => c.Anchor == "run");
+        Assert.Equal("Thing > Methods > run()", run.HeadingPath);
+        Assert.Contains("#### Returns\n\nNothing.", run.Content);
+
+        var stop = chunks.Where(c => c.Anchor == "stop").ToList();
+        Assert.True(stop.Count > 1);
+        Assert.All(stop, c => Assert.True(c.Content.StartsWith("```ts\n") && c.Content.EndsWith("\n```")));
+        Assert.Equal(code, string.Join('\n', stop.Select(c => c.Content["```ts\n".Length..^"\n```".Length])));
+    }
+
+    [Theory]
+    [InlineData("https://docs.test/breeze", "https://docs.test/breeze/")]
+    [InlineData("https://docs.test/breeze/index.html", "https://docs.test/breeze/")]
+    [InlineData("https://docs.test/breeze/guide/one.html?x=1#y", "https://docs.test/breeze/guide/one")]
+    [InlineData("https://docs.test/breeze/logo.png", null)]
+    [InlineData("https://docs.test/breeze-server/", null)]
+    [InlineData("https://docs.test/breeze/../secret", null)]
+    [InlineData("https://elsewhere.test/breeze/", null)]
+    [InlineData("http://docs.test/breeze/", null)]
+    public void The_crawler_stays_on_the_site(string link, string? expected) =>
+        Assert.Equal(expected, SiteCrawler.Normalize(new Uri(link), new Uri("https://docs.test/breeze/"))?.AbsoluteUri);
+}
+
+public class ClientSecurityTests
+{
+    [Theory]
+    [InlineData("8.8.8.8", true)]
+    [InlineData("2606:4700::1111", true)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("10.1.2.3", false)]
+    [InlineData("172.31.0.1", false)]
+    [InlineData("192.168.1.1", false)]
+    [InlineData("100.64.0.1", false)]
+    [InlineData("169.254.169.254", false)]
+    [InlineData("0.0.0.0", false)]
+    [InlineData("255.255.255.255", false)]
+    [InlineData("::1", false)]
+    [InlineData("::", false)]
+    [InlineData("fe80::1", false)]
+    [InlineData("fd00:ec2::254", false)]
+    [InlineData("::ffff:127.0.0.1", false)]
+    [InlineData("64:ff9b::7f00:1", false)]
+    [InlineData("2002:7f00:1::", false)]
+    public void Only_public_addresses_are_fetched(string address, bool expected) =>
+        Assert.Equal(expected, PublicHttpHandler.IsPublic(IPAddress.Parse(address)));
+
+    [Theory]
+    [InlineData("https://claude.ai/oauth/claude-code-client-metadata", true)]
+    [InlineData("http://claude.ai/client", false)]
+    [InlineData("https://claude.ai", false)]
+    [InlineData("https://claude.ai/", false)]
+    [InlineData("https://claude.ai:8443/client", false)]
+    [InlineData("https://user@claude.ai/client", false)]
+    [InlineData("https://claude.ai/client#part", false)]
+    [InlineData("https://claude.ai/a/../client", false)]
+    [InlineData("breeze-docs-admin", false)]
+    [InlineData(null, false)]
+    public void Only_clean_https_addresses_are_metadata_documents(string? clientId, bool expected) =>
+        Assert.Equal(expected, ClientMetadataDocuments.IsDocumentUrl(clientId));
+
+    [Theory]
+    [InlineData("https://claude.ai/api/mcp/auth_callback", true)]
+    [InlineData("http://localhost/callback", true)]
+    [InlineData("http://127.0.0.1:1234/callback", true)]
+    [InlineData("http://example.com/callback", false)]
+    [InlineData("http://localhost.example.com/callback", false)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("custom-app://callback", false)]
+    [InlineData("https://example.com/#part", false)]
+    [InlineData("/callback", false)]
+    public void Redirects_go_to_https_or_this_machine(string uri, bool expected) =>
+        Assert.Equal(expected, McpClients.ParseRedirectUris([uri]) is not null);
+}

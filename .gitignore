@@ -1,0 +1,11 @@
+bin/
+obj/
+node_modules/
+.vs/
+.angular/
+dist/
+*.user
+*.pfx
+.env
+TestResults/
+src/BreezeDocs.Server/wwwroot/

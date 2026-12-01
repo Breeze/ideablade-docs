@@ -1,0 +1,28 @@
+@page "/connect/authorize"
+@model AuthorizeModel
+@{ ViewData["Title"] = "Allow access"; }
+<h1>Allow access to the Breeze docs?</h1>
+<p><strong>@Model.ClientName</strong> wants to search and read the Breeze documentation as <strong>@Model.UserName</strong>.</p>
+@if (Model.ClientHost is not null)
+{
+    <p>Its identity comes from <code>@Model.ClientHost</code>.</p>
+}
+else
+{
+    <p>It chose this name itself. Nobody has checked it.</p>
+}
+<p>You will be sent to <code>@Model.RedirectHost</code>.</p>
+@if (Model.IsLoopback)
+{
+    <p class="warning">That is a program on this computer, and any program here can claim to be @Model.ClientName.
+        Allow this only if you have just started signing in from it.</p>
+}
+@* With its own action, a form only gets an antiforgery token if it asks for one. *@
+<form method="post" action="/connect/authorize" asp-antiforgery="true">
+    @foreach (var parameter in Model.Parameters)
+    {
+        <input type="hidden" name="@parameter.Key" value="@parameter.Value" />
+    }
+    <button type="submit" name="consent" value="allow">Allow</button>
+    <button type="submit" name="consent" value="deny">Cancel</button>
+</form>

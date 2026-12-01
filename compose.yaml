@@ -1,0 +1,26 @@
+# Local PostgreSQL with pgvector. The password is for local development only: the port is
+# published on 127.0.0.1, so nothing outside this machine can reach it.
+name: breeze-docs-mcp
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    environment:
+      POSTGRES_USER: breeze_docs
+      POSTGRES_PASSWORD: ${BREEZE_DOCS_DB_PASSWORD:-breeze_docs_dev}
+      POSTGRES_DB: breeze_docs
+    ports:
+      # 5433, so a PostgreSQL installed on Windows can keep 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # PostgreSQL 18 images keep their data in a version folder below /var/lib/postgresql,
+      # not in /var/lib/postgresql/data as earlier ones did.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U breeze_docs -d breeze_docs"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  pgdata:

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BreezeDocs.Server/BreezeDocs.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BreezeDocs.Server.Tests/BreezeDocs.Server.Tests.csproj" />
+  </Folder>
+</Solution>
