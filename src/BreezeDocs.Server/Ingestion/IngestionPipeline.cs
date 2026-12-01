@@ -20,13 +20,12 @@ public class IngestionPipeline(
 {
     // Small enough that each request is quick on a laptop, so progress shows and Cancel works.
     private const int BatchSize = 16;
-    private const int EmbeddingAttempts = 5;
 
     public async Task RunAsync(IngestionRun run, CancellationToken cancellationToken)
     {
-        // If Ollama isn't running, fail before the crawl, not after it.
+        // If Ollama isn't running, fail before the crawl, not after it. As a query, which doesn't retry.
         if (run.Kind != IngestionKind.Check)
-            await embeddings.EmbedAsync(["test"], EmbeddingInput.Document, attempts: 1, cancellationToken);
+            await embeddings.EmbedAsync(["test"], EmbeddingInput.Query, cancellationToken);
 
         await ReportAsync("Reading the site");
         var crawled = await crawler.CrawlAsync(
@@ -131,7 +130,7 @@ public class IngestionPipeline(
             {
                 await ReportAsync($"Embedding ({run.ChunksEmbedded} of {missing.Count} chunks)");
                 var embedded = await embeddings.EmbedAsync(
-                    batch.Select(t => t.Value).ToList(), EmbeddingInput.Document, EmbeddingAttempts, cancellationToken);
+                    batch.Select(t => t.Value).ToList(), EmbeddingInput.Document, cancellationToken);
                 for (var i = 0; i < batch.Length; i++)
                     result[batch[i].Key] = new Vector(embedded.Vectors[i]);
                 run.ChunksEmbedded += batch.Length;
