@@ -1,0 +1,35 @@
+@if (signInError(); as message) {
+  <main>
+    <p class="error" role="alert">{{ message }}</p>
+    <a href="/">Try again</a>
+  </main>
+} @else if (me.error()) {
+  <main>
+    <p class="error" role="alert">{{ errorMessage(me.error()) }}</p>
+    <button type="button" (click)="me.reload()">Try again</button>
+  </main>
+} @else if (user(); as user) {
+  <header>
+    <strong>Breeze docs</strong>
+    @if (user.isAdmin) {
+      <nav>
+        <a routerLink="/ingestion" routerLinkActive="active">Ingestion</a>
+        <a routerLink="/pages" routerLinkActive="active">Pages</a>
+        <a routerLink="/search" routerLinkActive="active">Search</a>
+        <a routerLink="/users" routerLinkActive="active">Users</a>
+      </nav>
+    }
+    <span class="who">{{ user.name }}</span>
+    <button type="button" (click)="auth.signOut()">Sign out</button>
+  </header>
+  <main>
+    @if (user.isAdmin) {
+      <router-outlet />
+    } @else {
+      <h1>No access</h1>
+      <p>This site is for administrators. Your account can use the MCP server.</p>
+    }
+  </main>
+} @else {
+  <main><p>Signing in…</p></main>
+}

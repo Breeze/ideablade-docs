@@ -1,0 +1,106 @@
+<h1>Ingestion</h1>
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+
+@if (statusValue(); as status) {
+  <dl class="facts">
+    <div><dt>Pages</dt><dd>{{ status.pages | number }}</dd></div>
+    <div><dt>Chunks</dt><dd>{{ status.chunks | number }}</dd></div>
+    <div>
+      <dt>Content last changed</dt>
+      <dd>{{ status.updatedAt ? (status.updatedAt | date: 'medium') : 'Never' }}</dd>
+    </div>
+    <div><dt>Source</dt><dd><a [href]="status.sourceUrl" target="_blank" rel="noreferrer">{{ status.sourceUrl }}</a></dd></div>
+    <div><dt>Embedding model</dt><dd>{{ status.embeddingModel }}</dd></div>
+    <div><dt>MCP server</dt><dd><code>{{ status.mcpUrl }}</code></dd></div>
+  </dl>
+  @if (status.outdatedChunks > 0) {
+    <p class="warning">
+      {{ status.outdatedChunks | number }} chunks were embedded with another model, and are only
+      found by keyword. Run an update to embed them again.
+    </p>
+  }
+}
+
+<section>
+  <div class="actions">
+    <button type="button" [disabled]="busy()" (click)="start('Check')">Check for changes</button>
+    <button type="button" class="primary" [disabled]="busy()" (click)="start('Update')">Update</button>
+    <button type="button" [disabled]="busy()" (click)="start('Rebuild')">Rebuild</button>
+  </div>
+  <p class="hint">
+    A check only compares. An update stores what changed. A rebuild embeds every page again.
+  </p>
+  @if (active(); as run) {
+    <p class="running" role="status">
+      {{ run.kind }}: {{ run.stage ?? 'Waiting to start' }}
+      ({{ run.pagesCrawled }} pages read)
+      <button type="button" [disabled]="run.status !== 'Running'" (click)="cancel(run)">Cancel</button>
+    </p>
+  }
+</section>
+
+<section>
+  <h2>Schedule</h2>
+  @if (settingsValue(); as settings) {
+    <label>
+      Update automatically
+      <select #hours (change)="saveSchedule(hours.value)">
+        @for (option of schedules; track option.hours) {
+          <option [value]="option.hours" [selected]="option.hours === (settings.updateEveryHours ?? 0)">
+            {{ option.label }}
+          </option>
+        }
+        @if (isCustom(settings)) {
+          <option [value]="settings.updateEveryHours" selected>Every {{ settings.updateEveryHours }} hours</option>
+        }
+      </select>
+    </label>
+  }
+</section>
+
+<section>
+  <h2>History</h2>
+  <table>
+    <thead>
+      <tr><th>Started</th><th>Run</th><th>By</th><th>Result</th><th>Changes</th><th>Embedded</th><th>Reused</th></tr>
+    </thead>
+    <tbody>
+      @for (run of runList(); track run.id) {
+        <tr>
+          <td>{{ run.createdAt | date: 'medium' }}</td>
+          <td>{{ run.kind }}</td>
+          <td>{{ run.startedBy }}</td>
+          <td>
+            <span [class]="'status ' + run.status.toLowerCase()">{{ run.status }}</span>
+            @if (run.error) {
+              <div class="error">{{ run.error }}</div>
+            }
+            @if (wasRefused(run) && run.id === runList()[0].id) {
+              <button type="button" [disabled]="busy()" (click)="allowRemoval(run)">Remove the pages</button>
+            }
+          </td>
+          <td>
+            @if (run.changes.length > 0) {
+              <details>
+                <summary>{{ run.pagesAdded }} new, {{ run.pagesChanged }} changed, {{ run.pagesRemoved }} gone</summary>
+                <ul>
+                  @for (change of run.changes; track change.path) {
+                    <li>{{ change.title }} ({{ change.change }})</li>
+                  }
+                </ul>
+              </details>
+            } @else if (run.status === 'Succeeded') {
+              None
+            }
+          </td>
+          <td>{{ run.chunksEmbedded | number }}</td>
+          <td>{{ run.chunksReused | number }}</td>
+        </tr>
+      } @empty {
+        <tr><td colspan="7">Nothing has run yet. Start with an update.</td></tr>
+      }
+    </tbody>
+  </table>
+</section>
