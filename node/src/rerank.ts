@@ -123,7 +123,7 @@ const Ranking = z.object({
   ranking: z.array(z.number().int()).describe('Passage numbers, the best answer first.'),
 });
 
-const rankingInstructions = `You rank passages from the documentation of Breeze 3, a data management library for JavaScript and TypeScript clients, by how well each one answers a developer's question.
+const rankingInstructions = `You rank passages from the documentation of software libraries by how well each one answers a developer's question.
 
 Put a passage first when it directly answers the question or documents the API it names. A passage that only mentions the same words ranks below one that explains how to do what was asked. Give the number of every passage, each once.`;
 

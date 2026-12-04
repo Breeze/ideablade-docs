@@ -1,4 +1,4 @@
-// A small OAuth and MCP client for the checks in this folder, ported from the .NET repo. It signs
+// A small OAuth and MCP client for the checks in this folder, from the retired .NET server. It signs
 // in with the development account, so it only works against a server running in development.
 // The sign-in goes through oidc-provider's redirects: /connect/authorize -> /interaction/<uid>
 // (sign-in, then consent) -> back to /connect/authorize/<uid> -> the client's redirect URI.

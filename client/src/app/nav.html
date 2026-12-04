@@ -1,0 +1,35 @@
+<nav class="sidebar" aria-label="Sources">
+  <h2>Sources</h2>
+  @if (sources.error(); as error) {
+    <p class="error">{{ errorMessage(error) }}</p>
+  }
+  <ul>
+    @for (source of sources.list(); track source.id) {
+      <li>
+        <a [routerLink]="['/sources', source.id]" routerLinkActive="active">
+          {{ source.name }}
+          <span class="hint">
+            @if (source.activeRun; as run) {
+              {{ run.status === 'Running' ? run.kind + ' running' : run.kind + ' queued' }}
+            } @else if (source.lastRun?.status === 'Failed') {
+              <span class="status failed">Last run failed</span>
+            } @else {
+              {{ source.pages }} pages
+            }
+          </span>
+        </a>
+      </li>
+    } @empty {
+      @if (sources.isLoaded()) {
+        <li class="hint">None yet.</li>
+      }
+    }
+  </ul>
+  <a routerLink="/sources/new" routerLinkActive="active">+ Add a source</a>
+
+  <h2>Everything</h2>
+  <ul>
+    <li><a routerLink="/search" routerLinkActive="active">Search all sources</a></li>
+    <li><a routerLink="/users" routerLinkActive="active">Users</a></li>
+  </ul>
+</nav>

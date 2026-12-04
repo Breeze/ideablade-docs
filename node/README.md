@@ -1,103 +1,24 @@
-# Breeze docs MCP server (Node)
+# IdeaBlade docs server
 
-The [Breeze 3 documentation](https://breeze.github.io/breeze-client-v3/) for AI assistants such as Claude, through an MCP server with OAuth 2.1. A Node port of the .NET server in [breeze-docs-mcp](../breeze-docs-mcp), with the same API: the same admin client works with either, and MCP clients see the same tools. The search is better: LangChain's text splitter for the chunks, and Claude Haiku reranking the results.
+The server of [IdeaBlade docs](../README.md): OAuth, the admin API, the MCP endpoint, ingestion, and the retrieval experiments that chose its chunker and reranker. How to run it and what it does are in the [README at the root](../README.md); this one is the reference.
 
-```
-Breeze site ──crawl──> Markdown ──split──> chunks ──Ollama──> PostgreSQL + pgvector
-                                                                     │
-Claude Code ──OAuth 2.1──> /mcp   search_docs, read_page, list_pages ┤── hybrid search ── Claude Haiku reranks
-Admin client ──OAuth 2.1──> /api  ingestion, pages, search, users ───┘
-```
-
-| Part | Choice |
+| Folder | What's in it |
 |---|---|
-| Server | Node 26 running TypeScript directly, Express 5, the official MCP SDK |
-| Store | PostgreSQL 18 with pgvector, in the .NET repo's Docker container (its own database, `breeze_docs_node`) |
-| Embeddings | `qwen3-embedding:0.6b` on a local Ollama, 1024 dimensions, through LangChain |
-| Chunks | LangChain's `RecursiveCharacterTextSplitter` for Markdown, 1500 characters with 200 overlap |
-| Reranking | Claude Haiku 5.5 through the Anthropic SDK, about $0.001 and 1.1 seconds a search |
-| Sign-in | [oidc-provider](https://github.com/panva/node-oidc-provider); the server is its own authorization server |
-| Admin client | The .NET repo's Angular client, unchanged |
-
-## Run it
-
-You need Docker Desktop, [Ollama](https://ollama.com), and Node.js 26. Start Docker Desktop and Ollama first.
-
-```powershell
-ollama pull qwen3-embedding:0.6b
-```
-
-The database container comes from the .NET repo:
-
-```powershell
-docker compose -f ..\breeze-docs-mcp\compose.yaml up -d --wait
-```
-
-Reranking needs an Anthropic API key in `.env` in the repo root (it's gitignored). This asks for it without showing it:
-
-```powershell
-$k = Read-Host "Anthropic API key" -AsSecureString; "ANTHROPIC_API_KEY=$([Net.NetworkCredential]::new('', $k).Password)" | Set-Content -Encoding ascii .env
-```
-
-```powershell
-npm install
-```
-
-```powershell
-npm start
-```
-
-The server listens on http://localhost:5280, the .NET server's port, so only one of them can run at a time. It applies database migrations when it starts. The first administrator is `admin@breeze-docs.test` with the password `local-development-only`, created only when there are no users, for local development only.
-
-Then start the admin client from the .NET repo (`npm start --prefix ..\breeze-docs-mcp\client`), open http://localhost:4300, and click **Update** to fill the store.
-
-## Connect Claude Code
-
-The same as for the .NET server:
-
-```powershell
-claude mcp add --transport http --scope user breeze-docs http://localhost:5280/mcp
-```
-
-Start a new session, run `/mcp`, choose `breeze-docs` and authenticate. The .NET repo's breeze-docs skill works unchanged.
-
-## Search
-
-Hybrid search finds candidates: vectors for meaning, PostgreSQL full-text search for exact API names, fused by reciprocal rank. Claude Haiku then reads the question with the best 20 candidates and puts them in order. If Ollama is away, search uses keywords only; if Claude is away, results stay in search order. Either way the result says so.
-
-Each passage's URL ends in the anchor of the section it starts in (of level 3 or above: in the API reference, the member, such as `#savechanges`). `read_page` can return that section alone: for the median passage, about a tenth of what the whole page returns.
-
-`npm run eval` measures this on 68 questions, each with the pages that answer it ([evals/questions.json](evals/questions.json); the first 24 are the .NET server's retrieval check). On all 68, counting a result when it's from a right page:
-
-| Chunker | Hybrid: first / top 5 / MRR | With Haiku: first / top 5 / MRR |
-|---|---|---|
-| .NET's heading chunker (port) | 44 / 59 / 0.733 | 50 / 64 / 0.827 |
-| heading, at most 1500 characters | 41 / 57 / 0.690 | 49 / 64 / 0.822 |
-| **recursive-1500** (the default) | 44 / 57 / 0.729 | **55 / 64 / 0.871** |
-| each heading section, 1000 characters | 35 / 53 / 0.601 | 51 / 62 / 0.826 |
-
-Local cross-encoders (MiniLM, gte-modernbert, mxbai-base, bge-m3 through Transformers.js) are in the eval too. On the first 24 questions mxbai-base came close to Haiku (MRR 0.816 against 0.833), but took 20 seconds a search on a laptop CPU, against Haiku's 1.1 seconds. On this laptop's GPU through DirectML, they crashed Windows (see [src/config.ts](src/config.ts)).
-
-The questions were written by someone who knew the docs, so they likely share its wording more than real questions would.
-
-| Command | What it does |
-|---|---|
-| `npm run crawl` | Reads the site into the experiment tables |
-| `npm run index [chunker ...]` | Splits and embeds the pages with each chunker |
-| `npm run search -- "question" [--chunker c] [--method m] [--reranker r]` | One search |
-| `npm run eval -- [--chunkers a,b] [--methods m,n] [--rerankers r,s] [--questions 1-24]` | The comparison above |
-
-The experiments use their own tables (`pages`, `chunks`, `embeddings`), separate from the server's.
+| [src/server](src/server) | The HTTP server: [app.ts](src/server/app.ts) (routes), [api.ts](src/server/api.ts) (admin API), [mcp.ts](src/server/mcp.ts) (tools), [sources.ts](src/server/sources.ts), [ingestion.ts](src/server/ingestion.ts), [search.ts](src/server/search.ts), [schema.ts](src/server/schema.ts) (migrations), [auth/](src/server/auth) |
+| [src/site](src/site) | Reading sources: [kinds.ts](src/site/kinds.ts) tells them apart by URL, [crawl.ts](src/site/crawl.ts) and [extract.ts](src/site/extract.ts) read VitePress sites, [github.ts](src/site/github.ts) reads Markdown on GitHub, [sections.ts](src/site/sections.ts) rebuilds each kind's anchors |
+| [src/chunkers](src/chunkers) | The chunkers the experiments compare; the server uses one of them |
+| [src/cli](src/cli), [evals](evals) | The retrieval experiments |
+| [scripts](scripts) | End-to-end checks against a running server |
 
 ## Settings
 
-Environment variables, or `.env`. In development everything has a default. With `NODE_ENV=production` there are no defaults: the server won't start without `PUBLIC_URL`, `DATABASE_URL` and, when there are no users yet, the first administrator.
+Environment variables, or `.env` in this folder (gitignored). In development everything has a default. With `NODE_ENV=production` there are no defaults: the server won't start without `PUBLIC_URL`, `DATABASE_URL` and, when there are no users yet, the first administrator.
 
 | Setting | Value |
 |---|---|
 | `PUBLIC_URL` | The public origin, such as `https://docs.example.com`. It's the OAuth issuer, and tokens are tied to it. Default `http://localhost:5280`. |
 | `PORT` | Where to listen, if not the port in `PUBLIC_URL`. |
-| `DATABASE_URL` | PostgreSQL with pgvector. |
+| `DATABASE_URL` | PostgreSQL with pgvector. Default: the database in [compose.yaml](../compose.yaml). The first migration creates the extension, which can need extra rights. |
 | `ADMIN_ORIGINS` | Where the admin client runs besides `PUBLIC_URL`, comma separated. Default `http://localhost:4300`, its dev server. |
 | `FIRST_ADMIN_EMAIL`, `FIRST_ADMIN_PASSWORD` | Only for the first start. Remove them afterwards. |
 | `ANTHROPIC_API_KEY` | For reranking with Claude. |
@@ -105,37 +26,62 @@ Environment variables, or `.env`. In development everything has a default. With 
 | `CHUNKER` | `recursive-1500` (default), `heading`, `heading-1500` or `section-1000`. A change re-splits every page at the next update. |
 | `OLLAMA_URL` | Default `http://127.0.0.1:11434`. Keep Ollama on a private network: it has no sign-in. |
 | `TRUST_PROXY` | The addresses of your reverse proxies. Without them, the server doesn't believe their HTTPS and client address headers. |
-| `WWWROOT` | The built admin client, served at `PUBLIC_URL`. Default `wwwroot/`. |
+| `WWWROOT` | The built admin client, served at `PUBLIC_URL`. Default `wwwroot/`, where `npm run build --prefix ../client` puts it. |
 
 The OAuth server's keys are made at the first start and kept in the database (`server_keys`), so they survive deployments.
 
-## Differences from the .NET server
+Refresh tokens are issued to every client, whether or not it asks for `offline_access`: oidc-provider drops that scope from requests without `prompt=consent` (an OpenID Connect rule), and the admin client doesn't send that prompt. Claude Code does, and its consent grants `offline_access` too.
 
-The admin client and MCP clients see the same API. Underneath:
+## Changing the pipeline
 
-- **Sign-in and consent** are pages at `/interaction/<id>`, oidc-provider's flow, instead of `/account/login` and a consent page at `/connect/authorize`. [scripts/oauth-check.mjs](scripts/oauth-check.mjs) is the .NET check, adapted to that flow.
-- **Refresh tokens** are issued to every client, whether or not it asks for `offline_access`. oidc-provider drops that scope from requests without `prompt=consent`, an OpenID Connect rule, and the admin client doesn't send that prompt. Claude Code does, and its consent grants `offline_access` too.
-- **Client ID Metadata Documents** use oidc-provider's own support, which is experimental (draft 03). A document whose redirect URIs are all on loopback counts as a native app, so any port works, as on the .NET server.
-- **Access tokens are opaque** and stored, so revoking one, changing a password or deleting a user ends them at once.
-- **Expired tokens and sessions are deleted** every hour.
-- **Passwords** are hashed with scrypt, not ASP.NET Core Identity's PBKDF2, and the two servers have separate users.
+- **After changing the HTML conversion, an extractor, the GitHub reader or a chunker,** increase `pipelineVersion` in [ingestion.ts](src/server/ingestion.ts). The next update of each source then processes every page again, but only embeds chunks whose text is different.
+- **Another kind of source** needs a crawler that returns pages divided into sections, a branch in [kinds.ts](src/site/kinds.ts) (and in its `CHECK` constraint, through a migration), and its way of making anchors in [sections.ts](src/site/sections.ts). The VitePress anchors were checked against all 5,853 on the Breeze 3 site, the GitHub ones against all 116 that GitHub renders for IdeaBlade Validation.
+- **After changing the embedding model** (`embeddingModel` in [config.ts](src/config.ts)), run an update of every source, which embeds everything again. Until then, old chunks are only found by keyword. The model must return 1024 dimensions; another size needs a migration. Set `queryPrefix` to what the new model expects.
+
+## Search quality
+
+`npm run eval` measures retrieval on 68 questions about Breeze 3, each with the pages that answer it ([evals/questions.json](evals/questions.json)). On all 68, counting a result when it's from a right page:
+
+| Chunker | Hybrid: first / top 5 / MRR | With Haiku: first / top 5 / MRR |
+|---|---|---|
+| A heading chunker (the retired .NET server's) | 44 / 59 / 0.733 | 50 / 64 / 0.827 |
+| heading, at most 1500 characters | 41 / 57 / 0.690 | 49 / 64 / 0.822 |
+| **recursive-1500** (the default) | 44 / 57 / 0.729 | **55 / 64 / 0.871** |
+| each heading section, 1000 characters | 35 / 53 / 0.601 | 51 / 62 / 0.826 |
+
+These were measured with a query instruction that named Breeze. With several libraries it now says "a software library", which hasn't been measured on this set.
+
+Local cross-encoders (MiniLM, gte-modernbert, mxbai-base, bge-m3 through Transformers.js) are in the eval too. On the first 24 questions mxbai-base came close to Haiku (MRR 0.816 against 0.833), but took 20 seconds a search on a laptop CPU, against Haiku's 1.1 seconds. On this laptop's GPU through DirectML, they crashed Windows (see [src/config.ts](src/config.ts)).
+
+The questions were written by someone who knew the docs, so they likely share its wording more than real questions would. There are no questions about IdeaBlade Validation yet.
+
+| Command | What it does |
+|---|---|
+| `npm run crawl [-- --url <url>]` | Reads a source (by default the Breeze 3 site) into the experiment tables |
+| `npm run index [chunker ...]` | Splits and embeds the pages with each chunker |
+| `npm run search -- "question" [--chunker c] [--method m] [--reranker r]` | One search |
+| `npm run eval -- [--chunkers a,b] [--methods m,n] [--rerankers r,s] [--questions 1-24]` | The comparison above |
+
+The experiments use their own tables (`pages`, `chunks`, `embeddings`), separate from the server's.
 
 ## Checks
 
-With the server running and the store filled (wait a minute between runs, or the rate limits make checks fail; the check needs internet access for Claude Code's metadata document):
+With the server running in development and the store filled. Wait a minute between runs, or the rate limits make checks fail. Each run leaves a registered client in the database.
 
 ```powershell
 node scripts/oauth-check.mjs
 ```
 
+Sign-in from discovery to tool calls, and above all what must be refused. It needs internet access, because it signs in with Claude Code's own published metadata document, and a Breeze 3 source with pages.
+
+```powershell
+node scripts/sources-check.mjs
+```
+
+The sources: what the admin API refuses, runs per source, the queue across sources, the schedule, and the MCP tools across sources. It adds and ingests the IdeaBlade Validation source if there isn't one.
+
 ```powershell
 npm run typecheck
 ```
 
-## Known gaps
-
-- **One instance only.** Ingestion, rate limits and the metadata document cache are in memory.
-- **Registered clients are never cleaned up.**
-- **No self-service:** no sign-up, password reset by email, or multi-factor authentication.
-- **No rate limit or budget on MCP searches.** Every search uses Ollama and, with reranking, Claude.
-- **No automated tests** beyond the end-to-end check.
+There are no unit tests for the server; the admin client's are `npm test --prefix ../client`.

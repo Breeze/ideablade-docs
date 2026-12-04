@@ -1,6 +1,5 @@
-// Turns a page of the VitePress site into Markdown, divided into its heading sections.
-// The rules are the .NET server's (HtmlToMarkdown.cs and PageExtractor.cs), so that both start
-// from the same text.
+// Turns a page of a VitePress site into Markdown, divided into its heading sections. The rules
+// came from the retired .NET server (HtmlToMarkdown.cs and PageExtractor.cs).
 
 import { createHash } from 'node:crypto';
 import { gfm } from '@joplin/turndown-plugin-gfm';

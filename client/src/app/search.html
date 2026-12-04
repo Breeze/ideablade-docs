@@ -1,13 +1,17 @@
-<h1>Search</h1>
-<p class="hint">What an assistant gets from the search_docs tool.</p>
-<form class="actions" (submit)="$event.preventDefault(); search(query.value, section.value)">
+@if (!id()) {
+  <h1>Search all sources</h1>
+}
+<p class="hint">What an assistant gets from the search_docs tool{{ id() ? ' when it names this source' : '' }}.</p>
+<form class="actions" (submit)="$event.preventDefault(); search(query.value)">
   <input #query type="search" aria-label="Question" placeholder="How do I save changes?" required />
-  <select #section aria-label="Section">
-    <option value="">All sections</option>
-    @for (name of sections; track name) {
-      <option [value]="name">{{ name }}</option>
-    }
-  </select>
+  @if (sections().length > 1) {
+    <select #choice aria-label="Section" (change)="section.set(choice.value)">
+      <option value="">All sections</option>
+      @for (name of sections(); track name) {
+        <option [value]="name">{{ name }}</option>
+      }
+    </select>
+  }
   <button type="submit" class="primary" [disabled]="results.isLoading()">Search</button>
 </form>
 
@@ -23,6 +27,9 @@
     <article>
       <h2><a [href]="hit.url" target="_blank" rel="noreferrer">{{ hit.headingPath }}</a></h2>
       <p class="hint">
+        @if (!id()) {
+          {{ hit.source }} ·
+        }
         {{ hit.path || 'home' }} · meaning: {{ hit.vectorRank ? '#' + hit.vectorRank : 'no match' }}
         · keywords: {{ hit.keywordRank ? '#' + hit.keywordRank : 'no match' }}
       </p>

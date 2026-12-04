@@ -111,6 +111,47 @@ const migrations: string[] = [
     value jsonb NOT NULL
   );
   `,
+
+  // 2: more than one source, each crawled, ingested and scheduled on its own. A store from before
+  // gets a source for the Breeze 3 site its pages came from.
+  `
+  CREATE TABLE sources (
+    id serial PRIMARY KEY,
+    -- What assistants pass as source, so unique without regard to case.
+    name text NOT NULL,
+    -- Where the crawl starts. kind says how: a VitePress site, or Markdown files on GitHub.
+    url text NOT NULL,
+    kind text NOT NULL CHECK (kind IN ('site', 'github')),
+    -- Told to assistants with the name: what the library is, and what to keep in mind.
+    description text,
+    -- Hours between automatic updates; null turns them off.
+    update_every_hours int,
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE UNIQUE INDEX sources_name ON sources (lower(name));
+
+  INSERT INTO sources (name, url, kind, description, update_every_hours)
+  SELECT 'Breeze 3', 'https://breeze.github.io/breeze-client-v3/', 'site',
+    'Breeze 3 (the npm package breeze-client, version 3), a data management library for JavaScript and '
+      || 'TypeScript clients: the guides and the complete API reference. Breeze 3 differs from Breeze 2.x '
+      || 'and 1.x, so check these docs rather than relying on what you remember.',
+    update_every_hours
+  FROM ingestion_settings
+  WHERE EXISTS (SELECT 1 FROM doc_pages) OR EXISTS (SELECT 1 FROM ingestion_runs);
+
+  ALTER TABLE doc_pages ADD COLUMN source_id int REFERENCES sources ON DELETE CASCADE;
+  UPDATE doc_pages SET source_id = (SELECT min(id) FROM sources);
+  ALTER TABLE doc_pages ALTER COLUMN source_id SET NOT NULL;
+  ALTER TABLE doc_pages DROP CONSTRAINT doc_pages_path_key;
+  CREATE UNIQUE INDEX doc_pages_source_path ON doc_pages (source_id, path);
+
+  ALTER TABLE ingestion_runs ADD COLUMN source_id int REFERENCES sources ON DELETE CASCADE;
+  UPDATE ingestion_runs SET source_id = (SELECT min(id) FROM sources);
+  ALTER TABLE ingestion_runs ALTER COLUMN source_id SET NOT NULL;
+  CREATE INDEX ingestion_runs_source ON ingestion_runs (source_id, id);
+
+  DROP TABLE ingestion_settings;
+  `,
 ];
 
 export async function migrate(): Promise<void> {

@@ -1,0 +1,57 @@
+@if (!id()) {
+  <h1>Add a source</h1>
+}
+@if (error(); as message) {
+  <p class="error" role="alert">{{ message }}</p>
+}
+@if (done(); as message) {
+  <p role="status">{{ message }}</p>
+}
+
+@if (!id() || source()) {
+  <form (submit)="$event.preventDefault(); save(name.value, url.value, description.value)">
+    <label>
+      Name
+      <input #name type="text" maxlength="100" required [value]="source()?.name ?? ''" />
+    </label>
+    <p class="hint">Assistants pass it to the tools to search or read only this source.</p>
+
+    <label>
+      URL to start from
+      <input #url type="url" class="wide" required [value]="source()?.url ?? ''"
+        placeholder="https://github.com/owner/repo/blob/main/README.md" />
+    </label>
+    <p class="hint">
+      A Markdown file on GitHub, usually a README: the crawl follows its links to other Markdown files in
+      the same repository and branch, in its folder or below. Or the first page of a VitePress site: the
+      crawl follows its links to pages in that page's folder or below.
+      @if (source(); as source) {
+        Read as: {{ kindLabels[source.kind] }}.
+      }
+    </p>
+
+    <label>
+      Description for assistants
+      <textarea #description rows="4" maxlength="2000" class="wide" [value]="source()?.description ?? ''"
+        placeholder="What the library is, and anything to keep in mind when reading its docs."></textarea>
+    </label>
+    <p class="hint">Optional. Assistants see it with the name when they connect.</p>
+
+    <div class="actions">
+      <button type="submit" class="primary" [disabled]="saving()">{{ id() ? 'Save' : 'Add' }}</button>
+    </div>
+  </form>
+
+  @if (source(); as source) {
+    <section>
+      <h2>Delete</h2>
+      <p class="hint">Removes the source, its pages and its run history from the store.</p>
+      <button type="button" [disabled]="saving() || source.activeRun !== null" (click)="remove()">
+        Delete {{ source.name }}
+      </button>
+      @if (source.activeRun) {
+        <p class="hint">Not while a run is queued or running.</p>
+      }
+    </section>
+  }
+}

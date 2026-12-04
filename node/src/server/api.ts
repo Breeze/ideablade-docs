@@ -1,10 +1,7 @@
-// What the admin client calls: the same routes, fields and status codes as the .NET server's
-// AdminApi.cs, so the Angular client works with either. Errors are problem details with a
-// `detail` the client shows.
+// What the admin client calls. Errors are problem details with a `detail` the client shows.
 
 import express, { type Request, type Response } from 'express';
 import type Provider from 'oidc-provider';
-import { config } from '../config.ts';
 import { pool } from '../db.ts';
 import { apiBearer, problem, requireAdmin } from './auth/bearer.ts';
 import { adminScope } from './auth/provider.ts';
@@ -13,9 +10,9 @@ import { modelId } from './embeddings.ts';
 import { ingestion, listRuns, runKinds, type RunKind } from './ingestion.ts';
 import { searchDocs } from './search.ts';
 import { settings } from './settings.ts';
+import { createSource, deleteSource, getSource, listSources, SourceError, updateSource, type Source } from './sources.ts';
 
 const maxRuns = 50;
-const maxHours = 24 * 30;
 
 const badRequest = (response: Response, detail: string) => void response.status(400).json(problem(400, detail));
 
@@ -31,21 +28,69 @@ export function adminApi(provider: Provider): express.Router {
 
   api.use(requireAdmin);
 
+  // The whole store, and where assistants connect.
   api.get('/status', async (_request, response) => {
     const { rows } = await pool.query(
       `SELECT (SELECT count(*)::int FROM doc_pages) AS pages,
          (SELECT count(*)::int FROM doc_chunks) AS chunks,
-         (SELECT count(*)::int FROM doc_chunks WHERE embedding_model <> $1) AS "outdatedChunks",
-         (SELECT max(updated_at) FROM doc_pages) AS "updatedAt"`,
+         (SELECT count(*)::int FROM doc_chunks WHERE embedding_model <> $1) AS "outdatedChunks"`,
       [modelId],
     );
-    response.json({ ...rows[0], embeddingModel: modelId, sourceUrl: config.siteUrl.href, mcpUrl: settings.mcpResource });
+    response.json({ ...rows[0], embeddingModel: modelId, mcpUrl: settings.mcpResource });
   });
 
-  api.get('/pages', async (_request, response) => {
+  /** Each source with its store and its latest run: what the navigation shows. */
+  api.get('/sources', async (_request, response) => {
+    const sources = await listSources();
+    const facts = await sourceFacts(null);
+    response.json(sources.map((source) => withFacts(source, facts)));
+  });
+
+  api.post('/sources', async (request, response) => {
+    let source: Source;
+    try {
+      source = await createSource(request.body ?? {});
+    } catch (error) {
+      if (error instanceof SourceError) return badRequest(response, error.message);
+      throw error;
+    }
+    response.status(201).location(`/api/sources/${source.id}`).json(withFacts(source, new Map()));
+  });
+
+  api.get('/sources/:id', async (request, response) => {
+    const source = await getSource(Number(request.params.id));
+    if (!source) return void response.status(404).end();
+    response.json(withFacts(source, await sourceFacts(source.id)));
+  });
+
+  api.put('/sources/:id', async (request, response) => {
+    let source: Source | undefined;
+    try {
+      source = await updateSource(Number(request.params.id), request.body ?? {});
+    } catch (error) {
+      if (error instanceof SourceError) return badRequest(response, error.message);
+      throw error;
+    }
+    if (!source) return void response.status(404).end();
+    response.json(withFacts(source, await sourceFacts(source.id)));
+  });
+
+  api.delete('/sources/:id', async (request, response) => {
+    const result = await deleteSource(Number(request.params.id));
+    if (result === 'missing') return void response.status(404).end();
+    if (result === 'busy')
+      return void response.status(409).json(problem(409, 'A run of this source is queued or running. Cancel it first.'));
+    response.status(204).end();
+  });
+
+  api.get('/sources/:id/pages', async (request, response) => {
+    const source = await getSource(Number(request.params.id));
+    if (!source) return void response.status(404).end();
     const { rows } = await pool.query(
       `SELECT p.id, p.path, p.url, p.title, p.section, p.updated_at AS "updatedAt", count(c.id)::int AS chunks
-       FROM doc_pages p LEFT JOIN doc_chunks c ON c.page_id = p.id GROUP BY p.id ORDER BY p.path`,
+       FROM doc_pages p LEFT JOIN doc_chunks c ON c.page_id = p.id WHERE p.source_id = $1
+       GROUP BY p.id ORDER BY p.path`,
+      [source.id],
     );
     response.json(rows);
   });
@@ -64,42 +109,35 @@ export function adminApi(provider: Provider): express.Router {
     response.json(rows[0]);
   });
 
-  // The same search as the MCP tool's, to see what an assistant would get.
+  // The same search as the MCP tool's, to see what an assistant would get: in every source, or in one.
   api.get('/search', async (request, response) => {
     const q = typeof request.query.q === 'string' ? request.query.q : '';
     const section = typeof request.query.section === 'string' ? request.query.section : null;
-    response.json(q.trim() ? await searchDocs(q, section, 10) : { hits: [], warning: null });
+    const sourceId = typeof request.query.source === 'string' && request.query.source ? Number(request.query.source) : null;
+    if (sourceId !== null && !Number.isInteger(sourceId)) return badRequest(response, 'Unknown source.');
+    response.json(q.trim() ? await searchDocs(q, { sourceId, section }, 10) : { hits: [], warning: null });
   });
 
-  api.get('/runs', async (_request, response) => {
-    response.json(await listRuns(maxRuns));
+  api.get('/sources/:id/runs', async (request, response) => {
+    const source = await getSource(Number(request.params.id));
+    if (!source) return void response.status(404).end();
+    response.json(await listRuns(source.id, maxRuns));
   });
 
-  api.post('/runs', async (request: Request, response) => {
+  api.post('/sources/:id/runs', async (request: Request, response) => {
+    const source = await getSource(Number(request.params.id));
+    if (!source) return void response.status(404).end();
     const { kind, allowLargeRemoval } = request.body ?? {};
     if (!runKinds.includes(kind)) return badRequest(response, 'Unknown kind of run.');
-    const run = await ingestion.start(kind as RunKind, request.caller!.user.email, allowLargeRemoval === true);
-    if (!run) return void response.status(409).json(problem(409, 'A run is already queued or running.'));
-    response.status(202).location(`/api/runs/${run.id}`).json(run);
+    const run = await ingestion.start(source.id, kind as RunKind, request.caller!.user.email, allowLargeRemoval === true);
+    if (!run) return void response.status(409).json(problem(409, 'A run of this source is already queued or running.'));
+    response.status(202).json(run);
   });
 
-  api.post('/runs/:id/cancel', (request, response) => {
-    if (!ingestion.cancel(Number(request.params.id)))
-      return void response.status(409).json(problem(409, "That run isn't running."));
+  api.post('/runs/:id/cancel', async (request, response) => {
+    if (!(await ingestion.cancel(Number(request.params.id))))
+      return void response.status(409).json(problem(409, "That run isn't queued or running."));
     response.status(202).end();
-  });
-
-  api.get('/settings', async (_request, response) => {
-    const { rows } = await pool.query('SELECT update_every_hours AS "updateEveryHours" FROM ingestion_settings');
-    response.json(rows[0]);
-  });
-
-  api.put('/settings', async (request, response) => {
-    const hours = request.body?.updateEveryHours ?? null;
-    if (hours !== null && !(Number.isInteger(hours) && hours >= 1 && hours <= maxHours))
-      return badRequest(response, `The interval must be from 1 to ${maxHours} hours.`);
-    await pool.query('UPDATE ingestion_settings SET update_every_hours = $1', [hours]);
-    response.status(204).end();
   });
 
   api.get('/users', async (_request, response) => {
@@ -137,3 +175,38 @@ export function adminApi(provider: Provider): express.Router {
 
   return api;
 }
+
+type Facts = {
+  pages: number;
+  chunks: number;
+  outdatedChunks: number;
+  updatedAt: Date | null;
+  activeRun: { id: number; kind: RunKind; status: 'Queued' | 'Running'; stage: string | null } | null;
+  lastRun: { id: number; kind: RunKind; status: string; finishedAt: Date | null } | null;
+};
+
+/** What is stored for each source (or one), and its runs now and last. */
+async function sourceFacts(sourceId: number | null): Promise<Map<number, Facts>> {
+  const { rows } = await pool.query(
+    `SELECT s.id,
+       (SELECT count(*)::int FROM doc_pages p WHERE p.source_id = s.id) AS pages,
+       (SELECT count(*)::int FROM doc_chunks c JOIN doc_pages p ON p.id = c.page_id WHERE p.source_id = s.id) AS chunks,
+       (SELECT count(*)::int FROM doc_chunks c JOIN doc_pages p ON p.id = c.page_id
+          WHERE p.source_id = s.id AND c.embedding_model <> $2) AS "outdatedChunks",
+       (SELECT max(updated_at) FROM doc_pages p WHERE p.source_id = s.id) AS "updatedAt",
+       (SELECT json_build_object('id', r.id, 'kind', r.kind, 'status', r.status, 'stage', r.stage)
+          FROM ingestion_runs r WHERE r.source_id = s.id AND r.status IN ('Queued', 'Running')
+          ORDER BY r.id LIMIT 1) AS "activeRun",
+       (SELECT json_build_object('id', r.id, 'kind', r.kind, 'status', r.status, 'finishedAt', r.finished_at)
+          FROM ingestion_runs r WHERE r.source_id = s.id AND r.status NOT IN ('Queued', 'Running')
+          ORDER BY r.id DESC LIMIT 1) AS "lastRun"
+     FROM sources s WHERE $1::int IS NULL OR s.id = $1`,
+    [sourceId, modelId],
+  );
+  return new Map(rows.map(({ id, ...facts }) => [id as number, facts as Facts]));
+}
+
+const withFacts = (source: Source, facts: Map<number, Facts>) => ({
+  ...source,
+  ...(facts.get(source.id) ?? { pages: 0, chunks: 0, outdatedChunks: 0, updatedAt: null, activeRun: null, lastRun: null }),
+});

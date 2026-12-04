@@ -1,0 +1,17 @@
+@if (source(); as source) {
+  <h1>{{ source.name }}</h1>
+  <p class="hint">
+    {{ kindLabels[source.kind] }}:
+    <a [href]="source.url" target="_blank" rel="noreferrer">{{ source.url }}</a>
+  </p>
+  <nav class="tabs" aria-label="Source">
+    <a routerLink="ingestion" routerLinkActive="active">Ingestion</a>
+    <a routerLink="pages" routerLinkActive="active">Pages</a>
+    <a routerLink="search" routerLinkActive="active">Search</a>
+    <a routerLink="settings" routerLinkActive="active">Settings</a>
+  </nav>
+  <router-outlet />
+} @else if (sources.isLoaded()) {
+  <h1>No such source</h1>
+  <p>It may have been deleted. <a routerLink="/">See the sources</a></p>
+}

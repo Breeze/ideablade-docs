@@ -11,25 +11,22 @@
 } @else if (user(); as user) {
   <header>
     <strong>IdeaBlade docs</strong>
-    @if (user.isAdmin) {
-      <nav>
-        <a routerLink="/ingestion" routerLinkActive="active">Ingestion</a>
-        <a routerLink="/pages" routerLinkActive="active">Pages</a>
-        <a routerLink="/search" routerLinkActive="active">Search</a>
-        <a routerLink="/users" routerLinkActive="active">Users</a>
-      </nav>
-    }
     <span class="who">{{ user.name }}</span>
     <button type="button" (click)="auth.signOut()">Sign out</button>
   </header>
-  <main>
-    @if (user.isAdmin) {
-      <router-outlet />
-    } @else {
+  @if (user.isAdmin) {
+    <div class="layout">
+      <app-nav />
+      <main>
+        <router-outlet />
+      </main>
+    </div>
+  } @else {
+    <main>
       <h1>No access</h1>
       <p>This site is for administrators. Your account can use the MCP server.</p>
-    }
-  </main>
+    </main>
+  }
 } @else {
   <main><p>Signing in…</p></main>
 }

@@ -1,16 +1,18 @@
-// Ingestion: crawl the site, compare it with the store, embed what is new, and store it. Nothing
-// is written until everything has been read and embedded, and then it's written in one
+// Ingestion: crawl a source, compare it with its pages in the store, embed what is new, and store
+// it. Nothing is written until everything has been read and embedded, and then it's written in one
 // transaction: searches see the old documentation or the new, and a failed run changes nothing.
 //
-// Runs happen in the background, one at a time, and the schedule starts updates. The queue and
-// the cancellation live in this process: run one instance of the server.
+// Each source has its own runs and schedule. Runs happen in the background, one at a time across
+// all sources, in the order they were queued. The cancellation of a running run lives in this
+// process: run one instance of the server.
 
 import { chunkText } from '../chunkers/types.ts';
 import { pool, toSql } from '../db.ts';
-import { crawl } from '../site/crawl.ts';
 import { hash, type Page } from '../site/extract.ts';
+import { crawlSource } from '../site/kinds.ts';
 import { EmbeddingError, embedDocuments, embedQuery, modelId } from './embeddings.ts';
 import { settings } from './settings.ts';
+import { getSource, type Source } from './sources.ts';
 
 /**
  * Increase after changing the HTML conversion, the extractor or a chunker. The next update then
@@ -29,6 +31,7 @@ type Change = { path: string; title: string; change: 'added' | 'changed' | 'remo
 /** A run as the admin client sees it. */
 export type Run = {
   id: number;
+  sourceId: number;
   kind: RunKind;
   status: 'Queued' | 'Running' | 'Succeeded' | 'Failed' | 'Canceled';
   startedBy: string;
@@ -48,14 +51,19 @@ export type Run = {
   error: string | null;
 };
 
-const runColumns = `id, kind, status, started_by AS "startedBy", allow_large_removal AS "allowLargeRemoval",
+const runColumns = `id, source_id AS "sourceId", kind, status, started_by AS "startedBy", allow_large_removal AS "allowLargeRemoval",
   requires_removal_approval AS "requiresRemovalApproval", created_at AS "createdAt", started_at AS "startedAt",
   finished_at AS "finishedAt", stage, pages_crawled AS "pagesCrawled", pages_added AS "pagesAdded",
   pages_changed AS "pagesChanged", pages_removed AS "pagesRemoved", chunks_embedded AS "chunksEmbedded",
   chunks_reused AS "chunksReused", changes, error`;
 
-export async function listRuns(limit: number): Promise<Run[]> {
-  return (await pool.query(`SELECT ${runColumns} FROM ingestion_runs ORDER BY id DESC LIMIT $1`, [limit])).rows;
+export async function listRuns(sourceId: number, limit: number): Promise<Run[]> {
+  return (
+    await pool.query(`SELECT ${runColumns} FROM ingestion_runs WHERE source_id = $1 ORDER BY id DESC LIMIT $2`, [
+      sourceId,
+      limit,
+    ])
+  ).rows;
 }
 
 async function saveRun(run: Run): Promise<void> {
@@ -83,16 +91,20 @@ class IngestionService {
   private stopped = false;
   private loop?: Promise<void>;
 
-  /** Queues a run, or returns null if one is already queued or running. */
-  start(kind: RunKind, startedBy: string, allowLargeRemoval: boolean): Promise<Run | null> {
+  /** Queues a run for the source, or returns null if one of its runs is already queued or running. */
+  start(sourceId: number, kind: RunKind, startedBy: string, allowLargeRemoval: boolean): Promise<Run | null> {
     // One at a time, so that two clicks can't both find nothing running.
     const result = this.starting.then(async () => {
-      const { rowCount } = await pool.query("SELECT 1 FROM ingestion_runs WHERE status IN ('Queued', 'Running')");
+      const { rowCount } = await pool.query(
+        "SELECT 1 FROM ingestion_runs WHERE source_id = $1 AND status IN ('Queued', 'Running')",
+        [sourceId],
+      );
       if (rowCount) return null;
       const { rows } = await pool.query(
-        `INSERT INTO ingestion_runs (kind, status, started_by, allow_large_removal) VALUES ($1, 'Queued', $2, $3)
+        `INSERT INTO ingestion_runs (source_id, kind, status, started_by, allow_large_removal)
+         VALUES ($1, $2, 'Queued', $3, $4)
          RETURNING ${runColumns}`,
-        [kind, startedBy, allowLargeRemoval],
+        [sourceId, kind, startedBy, allowLargeRemoval],
       );
       this.wakeUp?.();
       return rows[0] as Run;
@@ -101,11 +113,18 @@ class IngestionService {
     return result;
   }
 
-  /** False if the run isn't the one running now. */
-  cancel(runId: number): boolean {
-    if (this.current?.runId !== runId) return false;
-    this.current.controller.abort();
-    return true;
+  /** Cancels a queued run, or stops the one running now. False if the run is neither. */
+  async cancel(runId: number): Promise<boolean> {
+    if (this.current?.runId === runId) {
+      this.current.controller.abort();
+      return true;
+    }
+    const { rowCount } = await pool.query(
+      `UPDATE ingestion_runs SET status = 'Canceled', error = 'Canceled before it started.', finished_at = now()
+       WHERE id = $1 AND status = 'Queued'`,
+      [runId],
+    );
+    return rowCount === 1;
   }
 
   begin(): void {
@@ -130,7 +149,7 @@ class IngestionService {
           );
           cleanedUp = true;
         }
-        await this.startScheduledRun();
+        await this.startScheduledRuns();
         while (!this.stopped && (await this.runNext())) {}
       } catch (error) {
         // Most likely the database is away. Try again at the next poll.
@@ -147,16 +166,15 @@ class IngestionService {
     }
   }
 
-  private async startScheduledRun(): Promise<void> {
+  private async startScheduledRuns(): Promise<void> {
     const { rows } = await pool.query(
-      `SELECT s.update_every_hours AS hours,
-         (SELECT max(created_at) FROM ingestion_runs WHERE kind <> 'Check') AS last
-       FROM ingestion_settings s`,
+      `SELECT s.id, s.update_every_hours AS hours,
+         (SELECT max(created_at) FROM ingestion_runs r WHERE r.source_id = s.id AND kind <> 'Check') AS last
+       FROM sources s WHERE s.update_every_hours IS NOT NULL ORDER BY s.id`,
     );
-    const { hours, last } = rows[0] as { hours: number | null; last: Date | null };
     // Counted from the last attempt, so a failing update isn't retried every 30 seconds.
-    if (hours !== null && (!last || Date.now() - last.getTime() >= hours * 3_600_000))
-      await this.start('Update', 'schedule', false);
+    for (const { id, hours, last } of rows as { id: number; hours: number; last: Date | null }[])
+      if (!last || Date.now() - last.getTime() >= hours * 3_600_000) await this.start(id, 'Update', 'schedule', false);
   }
 
   private async runNext(): Promise<boolean> {
@@ -170,7 +188,9 @@ class IngestionService {
       run.status = 'Running';
       run.startedAt = new Date();
       await saveRun(run);
-      await runPipeline(run, controller.signal);
+      const source = await getSource(run.sourceId);
+      if (!source) throw new CrawlError('The source was deleted.');
+      await runPipeline(source, run, controller.signal);
       run.status = 'Succeeded';
     } catch (error) {
       if (controller.signal.aborted) {
@@ -197,7 +217,7 @@ class IngestionService {
 
 export const ingestion = new IngestionService();
 
-async function runPipeline(run: Run, signal: AbortSignal): Promise<void> {
+async function runPipeline(source: Source, run: Run, signal: AbortSignal): Promise<void> {
   const chunker = settings.chunker;
   const report = (stage: string) => {
     run.stage = stage;
@@ -207,13 +227,17 @@ async function runPipeline(run: Run, signal: AbortSignal): Promise<void> {
   // If Ollama isn't running, fail before the crawl, not after it.
   if (run.kind !== 'Check') await embedQuery('test');
 
-  await report('Reading the site');
+  await report('Reading the source');
   let crawled: Page[];
   try {
-    crawled = await crawl((count) => {
-      run.pagesCrawled = count;
-      void report('Reading the site');
-    }, signal);
+    crawled = await crawlSource(
+      source,
+      (count) => {
+        run.pagesCrawled = count;
+        void report('Reading the source');
+      },
+      signal,
+    );
   } catch (error) {
     if (signal.aborted) throw error;
     throw new CrawlError((error as Error).message, { cause: error });
@@ -224,8 +248,8 @@ async function runPipeline(run: Run, signal: AbortSignal): Promise<void> {
   const { rows: storedRows } = await pool.query(
     `SELECT p.id, p.path, p.title, p.content_hash AS "contentHash",
        coalesce(bool_and(c.embedding_model = $1), true) AS "isCurrentModel"
-     FROM doc_pages p LEFT JOIN doc_chunks c ON c.page_id = p.id GROUP BY p.id`,
-    [modelId],
+     FROM doc_pages p LEFT JOIN doc_chunks c ON c.page_id = p.id WHERE p.source_id = $2 GROUP BY p.id`,
+    [modelId, source.id],
   );
   type Stored = { id: number; path: string; title: string; contentHash: string; isCurrentModel: boolean };
   const stored = new Map((storedRows as Stored[]).map((p) => [p.path, p]));
@@ -250,7 +274,7 @@ async function runPipeline(run: Run, signal: AbortSignal): Promise<void> {
 
   if (!run.allowLargeRemoval && removed.length > stored.size * settings.maxRemovedFraction)
     throw new RefusedError(
-      `This would remove ${removed.length} of ${stored.size} pages, so nothing was changed. The site may be ` +
+      `This would remove ${removed.length} of ${stored.size} pages, so nothing was changed. The source may be ` +
         'incomplete. If the pages really are gone, run the update again and allow the removal.',
     );
 
@@ -290,9 +314,9 @@ async function runPipeline(run: Run, signal: AbortSignal): Promise<void> {
     await client.query('DELETE FROM doc_pages WHERE id = ANY($1)', [replaced]);
     for (const { page, chunks } of pages) {
       const { rows } = await client.query(
-        `INSERT INTO doc_pages (path, url, title, section, markdown, content_hash, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, now()) RETURNING id`,
-        [page.path, page.url, page.title, page.section, page.markdown, contentHash(page)],
+        `INSERT INTO doc_pages (source_id, path, url, title, section, markdown, content_hash, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now()) RETURNING id`,
+        [source.id, page.path, page.url, page.title, page.section, page.markdown, contentHash(page)],
       );
       const hashes = chunks.map((c) => hash(chunkText(c)));
       await client.query(

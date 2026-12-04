@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, input, linkedSignal, signal } from '@angular/core';
 import { PageDetail, PageSummary, errorMessage } from './api';
 import { apiUrl } from './auth';
 
@@ -10,11 +10,14 @@ import { apiUrl } from './auth';
   templateUrl: './pages.html',
 })
 export class Pages {
+  /** The source's, from the route. */
+  readonly id = input.required<string>();
   protected readonly errorMessage = errorMessage;
   protected readonly filter = signal('');
-  protected readonly selected = signal<number | null>(null);
+  /** Nothing is selected in another source. */
+  protected readonly selected = linkedSignal<string, number | null>({ source: this.id, computation: () => null });
 
-  protected readonly pages = httpResource<PageSummary[]>(() => `${apiUrl}/pages`);
+  protected readonly pages = httpResource<PageSummary[]>(() => `${apiUrl}/sources/${this.id()}/pages`);
   protected readonly detail = httpResource<PageDetail>(() =>
     this.selected() === null ? undefined : `${apiUrl}/pages/${this.selected()}`,
   );

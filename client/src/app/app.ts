@@ -1,12 +1,13 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterOutlet } from '@angular/router';
 import { Me, errorMessage } from './api';
 import { Auth, apiUrl } from './auth';
+import { Nav } from './nav';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [Nav, RouterOutlet],
   templateUrl: './app.html',
 })
 export class App {

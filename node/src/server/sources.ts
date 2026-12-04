@@ -1,0 +1,107 @@
+// The sources of documentation: each has a name, the URL its crawl starts from, and its own
+// ingestion runs and schedule.
+
+import { pool } from '../db.ts';
+import { detectKind, type SourceKind } from '../site/kinds.ts';
+
+export type Source = {
+  id: number;
+  name: string;
+  url: string;
+  kind: SourceKind;
+  description: string | null;
+  updateEveryHours: number | null;
+};
+
+export class SourceError extends Error {}
+
+const maxNameLength = 100;
+const maxDescriptionLength = 2000;
+const maxUrlLength = 2000;
+export const maxHours = 24 * 30;
+
+const columns = `id, name, url, kind, description, update_every_hours AS "updateEveryHours"`;
+
+export async function listSources(): Promise<Source[]> {
+  return (await pool.query(`SELECT ${columns} FROM sources ORDER BY lower(name)`)).rows;
+}
+
+export async function getSource(id: number): Promise<Source | undefined> {
+  if (!Number.isInteger(id)) return undefined;
+  return (await pool.query(`SELECT ${columns} FROM sources WHERE id = $1`, [id])).rows[0];
+}
+
+/** By name, without regard to case, as assistants pass it. */
+export async function findSource(name: string): Promise<Source | undefined> {
+  return (await pool.query(`SELECT ${columns} FROM sources WHERE lower(name) = lower($1)`, [name.trim()])).rows[0];
+}
+
+type Input = { name?: unknown; url?: unknown; description?: unknown; updateEveryHours?: unknown };
+
+/** Checks what an admin entered, and works out the kind from the URL. */
+function check(input: Input) {
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  if (!name) throw new SourceError('Enter a name.');
+  if (name.length > maxNameLength) throw new SourceError(`The name can have at most ${maxNameLength} characters.`);
+  const url = typeof input.url === 'string' ? input.url.trim() : '';
+  if (!url) throw new SourceError('Enter the URL to start from.');
+  if (url.length > maxUrlLength) throw new SourceError('The URL is too long.');
+  let kind: SourceKind;
+  try {
+    kind = detectKind(url);
+  } catch (error) {
+    throw new SourceError((error as Error).message);
+  }
+  const description = typeof input.description === 'string' && input.description.trim() ? input.description.trim() : null;
+  if (description && description.length > maxDescriptionLength)
+    throw new SourceError(`The description can have at most ${maxDescriptionLength} characters.`);
+  const hours = input.updateEveryHours ?? null;
+  if (hours !== null && !(Number.isInteger(hours) && (hours as number) >= 1 && (hours as number) <= maxHours))
+    throw new SourceError(`The interval must be from 1 to ${maxHours} hours.`);
+  return { name, url, kind, description, hours: hours as number | null };
+}
+
+async function saving<T>(action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') throw new SourceError('There is already a source with that name.');
+    throw error;
+  }
+}
+
+export async function createSource(input: Input): Promise<Source> {
+  const { name, url, kind, description, hours } = check(input);
+  return saving(async () => {
+    const { rows } = await pool.query(
+      `INSERT INTO sources (name, url, kind, description, update_every_hours) VALUES ($1, $2, $3, $4, $5)
+       RETURNING ${columns}`,
+      [name, url, kind, description, hours],
+    );
+    return rows[0] as Source;
+  });
+}
+
+/** Undefined if there is no such source. A new URL takes effect at the next run. */
+export async function updateSource(id: number, input: Input): Promise<Source | undefined> {
+  const { name, url, kind, description, hours } = check(input);
+  return saving(async () => {
+    const { rows } = await pool.query(
+      `UPDATE sources SET name = $2, url = $3, kind = $4, description = $5, update_every_hours = $6 WHERE id = $1
+       RETURNING ${columns}`,
+      [id, name, url, kind, description, hours],
+    );
+    return rows[0] as Source | undefined;
+  });
+}
+
+/** Deletes the source with its pages, chunks and runs, unless one of its runs is queued or running. */
+export async function deleteSource(id: number): Promise<'deleted' | 'missing' | 'busy'> {
+  if (!(await getSource(id))) return 'missing';
+  const { rowCount } = await pool.query(
+    `DELETE FROM sources WHERE id = $1
+       AND NOT EXISTS (SELECT 1 FROM ingestion_runs WHERE source_id = $1 AND status IN ('Queued', 'Running'))`,
+    [id],
+  );
+  return rowCount === 1 ? 'deleted' : 'busy';
+}

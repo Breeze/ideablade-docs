@@ -1,23 +1,23 @@
-<h1>Ingestion</h1>
 @if (error(); as message) {
   <p class="error" role="alert">{{ message }}</p>
 }
 
-@if (statusValue(); as status) {
+@if (source(); as source) {
   <dl class="facts">
-    <div><dt>Pages</dt><dd>{{ status.pages | number }}</dd></div>
-    <div><dt>Chunks</dt><dd>{{ status.chunks | number }}</dd></div>
+    <div><dt>Pages</dt><dd>{{ source.pages | number }}</dd></div>
+    <div><dt>Chunks</dt><dd>{{ source.chunks | number }}</dd></div>
     <div>
       <dt>Content last changed</dt>
-      <dd>{{ status.updatedAt ? (status.updatedAt | date: 'medium') : 'Never' }}</dd>
+      <dd>{{ source.updatedAt ? (source.updatedAt | date: 'medium') : 'Never' }}</dd>
     </div>
-    <div><dt>Source</dt><dd><a [href]="status.sourceUrl" target="_blank" rel="noreferrer">{{ status.sourceUrl }}</a></dd></div>
-    <div><dt>Embedding model</dt><dd>{{ status.embeddingModel }}</dd></div>
-    <div><dt>MCP server</dt><dd><code>{{ status.mcpUrl }}</code></dd></div>
+    @if (statusValue(); as status) {
+      <div><dt>Embedding model</dt><dd>{{ status.embeddingModel }}</dd></div>
+      <div><dt>MCP server (all sources)</dt><dd><code>{{ status.mcpUrl }}</code></dd></div>
+    }
   </dl>
-  @if (status.outdatedChunks > 0) {
+  @if (source.outdatedChunks > 0) {
     <p class="warning">
-      {{ status.outdatedChunks | number }} chunks were embedded with another model, and are only
+      {{ source.outdatedChunks | number }} chunks were embedded with another model, and are only
       found by keyword. Run an update to embed them again.
     </p>
   }
@@ -34,26 +34,29 @@
   </p>
   @if (active(); as run) {
     <p class="running" role="status">
-      {{ run.kind }}: {{ run.stage ?? 'Waiting to start' }}
-      ({{ run.pagesCrawled }} pages read)
-      <button type="button" [disabled]="run.status !== 'Running'" (click)="cancel(run)">Cancel</button>
+      @if (run.status === 'Queued') {
+        {{ run.kind }}: waiting for its turn (one run at a time across all sources)
+      } @else {
+        {{ run.kind }}: {{ run.stage ?? 'Starting' }} ({{ run.pagesCrawled }} pages read)
+      }
+      <button type="button" (click)="cancel(run)">Cancel</button>
     </p>
   }
 </section>
 
 <section>
   <h2>Schedule</h2>
-  @if (settingsValue(); as settings) {
+  @if (source(); as source) {
     <label>
       Update automatically
-      <select #hours (change)="saveSchedule(hours.value)">
+      <select #hours (change)="saveSchedule(source, hours.value)">
         @for (option of schedules; track option.hours) {
-          <option [value]="option.hours" [selected]="option.hours === (settings.updateEveryHours ?? 0)">
+          <option [value]="option.hours" [selected]="option.hours === (source.updateEveryHours ?? 0)">
             {{ option.label }}
           </option>
         }
-        @if (isCustom(settings)) {
-          <option [value]="settings.updateEveryHours" selected>Every {{ settings.updateEveryHours }} hours</option>
+        @if (isCustom(source)) {
+          <option [value]="source.updateEveryHours" selected>Every {{ source.updateEveryHours }} hours</option>
         }
       </select>
     </label>

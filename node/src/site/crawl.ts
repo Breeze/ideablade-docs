@@ -1,20 +1,32 @@
-// Reads the published site by following its links from the home page. It has no sitemap, and its
-// API reference is generated at build time, so it isn't in the Git repository.
+// Reads a published VitePress site by following its links from the entry page. Such a site may
+// have no sitemap, and its API reference may be generated at build time, so it isn't in the Git
+// repository either.
 
 import { config } from '../config.ts';
 import { extract, parse, type Page } from './extract.ts';
 
-/** A crawl that `signal` cancels stops with its reason, at the next page. */
-export async function crawl(onProgress: (pages: number) => void = () => {}, signal?: AbortSignal): Promise<Page[]> {
-  const base = config.siteUrl;
-  const seen = new Set([base.href]);
+/**
+ * The pages under the entry page's folder: for https://example.com/docs/intro, everything under
+ * https://example.com/docs/. Paths are relative to that folder. A crawl that `signal` cancels
+ * stops with its reason, at the next page.
+ */
+export async function crawlSite(
+  entryUrl: string,
+  onProgress: (pages: number) => void = () => {},
+  signal?: AbortSignal,
+): Promise<Page[]> {
+  const base = new URL('./', entryUrl);
+  const entry = normalize(new URL(entryUrl), base);
+  if (!entry) throw new Error(`${entryUrl} is not a page address.`);
+  const site = { base, entry };
+  const seen = new Set([entry.href]);
   const pages = new Map<string, Page>();
-  let level = [base];
+  let level = [entry];
 
   // Breadth first, one level of links at a time.
   while (level.length > 0) {
     signal?.throwIfAborted();
-    const fetched = await mapLimit(level, config.crawlConcurrency, (url) => fetchPage(url, signal));
+    const fetched = await mapLimit(level, config.crawlConcurrency, (url) => fetchPage(url, site, signal));
     for (const { page } of fetched) if (page) pages.set(page.path, page);
     onProgress(pages.size);
 
@@ -22,12 +34,15 @@ export async function crawl(onProgress: (pages: number) => void = () => {}, sign
     if (seen.size > config.maxPages) throw new Error(`The site has more than ${config.maxPages} pages.`);
   }
 
-  if (!pages.has('')) throw new Error(`${base.href} has no documentation content.`);
+  if (!pages.has(entry.pathname.slice(base.pathname.length)))
+    throw new Error(`${entry.href} has no documentation content. Is it a VitePress site?`);
   return [...pages.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-async function fetchPage(url: URL, signal?: AbortSignal): Promise<{ page: Page | null; links: URL[] }> {
-  const response = await download(url, signal);
+type Site = { base: URL; entry: URL };
+
+async function fetchPage(url: URL, site: Site, signal?: AbortSignal): Promise<{ page: Page | null; links: URL[] }> {
+  const response = await download(url, site, signal);
   if (!response) return { page: null, links: [] };
   const { pageUrl, html } = response;
 
@@ -40,21 +55,21 @@ async function fetchPage(url: URL, signal?: AbortSignal): Promise<{ page: Page |
     } catch {
       continue;
     }
-    const normalized = normalize(link, config.siteUrl);
+    const normalized = normalize(link, site.base);
     if (normalized) links.set(normalized.href, normalized);
   }
-  const path = pageUrl.pathname.slice(config.siteUrl.pathname.length);
+  const path = pageUrl.pathname.slice(site.base.pathname.length);
   return { page: extract(document, pageUrl, path), links: [...links.values()] };
 }
 
 /** Null if there is no page at the address. Network errors and server errors are retried twice. */
-async function download(url: URL, signal?: AbortSignal): Promise<{ pageUrl: URL; html: string } | null> {
+async function download(url: URL, site: Site, signal?: AbortSignal): Promise<{ pageUrl: URL; html: string } | null> {
   for (let attempt = 1; ; attempt++) {
     signal?.throwIfAborted();
     try {
       const timeout = AbortSignal.timeout(30_000);
       const response = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
-      if (response.status === 404 && url.href !== config.siteUrl.href) {
+      if (response.status === 404 && url.href !== site.entry.href) {
         console.warn(`Dead link on the site: ${url.href}`);
         return null;
       }
@@ -62,7 +77,7 @@ async function download(url: URL, signal?: AbortSignal): Promise<{ pageUrl: URL;
       if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
 
       // After a redirect, the page belongs to the address it was served from.
-      const pageUrl = normalize(new URL(response.url), config.siteUrl);
+      const pageUrl = normalize(new URL(response.url), site.base);
       return pageUrl && response.headers.get('content-type')?.startsWith('text/html')
         ? { pageUrl, html: await response.text() }
         : null;
@@ -87,7 +102,7 @@ export function normalize(link: URL, base: URL): URL | null {
 }
 
 /** Runs fn over the items, at most `limit` at a time, and keeps their order. */
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {

@@ -3,13 +3,21 @@
 // after # in a search result's URL) or by its heading's text.
 //
 // Pages are stored as Markdown without heading ids, so anchors are rebuilt from the headings the
-// way VitePress makes them. Checked against all 5,853 anchors on the site (2026-12-04), duplicates
-// (parameters, parameters-1, ...) included.
+// way the source's site makes them. For VitePress, checked against all 5,853 anchors on the Breeze
+// 3 site (2026-12-04), duplicates (parameters, parameters-1, ...) included.
+
+import type { SourceKind } from './kinds.ts';
 
 export type Heading = { level: number; text: string; anchor: string; start: number };
 
-/** VitePress's slugify (@mdit-vue/shared), applied to a heading's plain text. */
-export function slugify(text: string): string {
+/** How each kind of source makes an anchor from a heading's plain text, before duplicates are numbered. */
+export const slugifiers: Record<SourceKind, (text: string) => string> = {
+  site: vitepressSlug,
+  github: githubSlug,
+};
+
+/** VitePress's slugify (@mdit-vue/shared). */
+function vitepressSlug(text: string): string {
   return text
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
@@ -21,15 +29,27 @@ export function slugify(text: string): string {
     .toLowerCase();
 }
 
+/**
+ * GitHub's (github-slugger): lower case, without punctuation other than - and _, and a dash for
+ * each space.
+ */
+function githubSlug(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
+    .replace(/ /g, '-');
+}
+
 /** A heading's text as the site shows it: no link targets, escapes, code marks or emphasis. */
-const plain = (heading: string) =>
+export const plain = (heading: string) =>
   heading
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\\(.)/g, '$1')
     .replace(/[`*]/g, '');
 
 /** The page's headings in order, outside code blocks, each with its anchor. */
-export function headings(markdown: string): Heading[] {
+export function headings(markdown: string, kind: SourceKind): Heading[] {
+  const slugify = slugifiers[kind];
   const result: Heading[] = [];
   const seen = new Map<string, number>();
   let fenced = false;
@@ -54,8 +74,12 @@ export function headings(markdown: string): Heading[] {
  * first: anchors exactly, then headings without regard to case or a trailing "()". Undefined if
  * none does.
  */
-export function findSection(markdown: string, name: string): { heading: Heading; text: string } | undefined {
-  const all = headings(markdown);
+export function findSection(
+  markdown: string,
+  name: string,
+  kind: SourceKind,
+): { heading: Heading; text: string } | undefined {
+  const all = headings(markdown, kind);
   const wanted = name.trim().replace(/^.*#/, '');
   const loose = (text: string) => text.toLowerCase().replace(/\(\)$/, '').trim();
   const index = [

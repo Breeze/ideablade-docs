@@ -1,6 +1,6 @@
 // Checks the whole sign-in from outside, as a client would: discovery, registration, consent,
 // tokens, the MCP tools and the admin API, and above all what must be refused.
-// Ported from the .NET repo: the same checks, through oidc-provider's sign-in and consent pages.
+// The checks of the retired .NET server, through oidc-provider's sign-in and consent pages.
 // Needs the server running in development. Usage: node scripts/oauth-check.mjs
 import {
   api, authorizeUrl, browse, callMcp, follow, formAction, getTokens, hiddenFields, mcp, origin, post, signIn,
@@ -91,7 +91,7 @@ check('read_page says when there is no such page', (await callTool('read_page', 
 const sectionOf = async (args) => textOf(await callTool('read_page', { path: 'api/classes/EntityManager', ...args }));
 const bySection = await sectionOf({ section: 'savechanges' });
 check('read_page returns one section by its anchor',
-  bySection.startsWith('URL: https://') && bySection.includes('#savechanges\n\n### saveChanges()')
+  bySection.startsWith('Source: Breeze 3\nURL: https://') && bySection.includes('#savechanges\n\n### saveChanges()')
     && !bySection.includes('### saveChangesValidateOnClient()') && bySection.length < 5000,
   bySection.slice(0, 200));
 check('read_page finds a section by its heading', (await sectionOf({ section: 'saveChanges()' })) === bySection);

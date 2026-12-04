@@ -18,6 +18,7 @@ const maxQueryLength = 1000;
 const rankConstant = 60;
 
 export type SearchHit = {
+  source: string;
   title: string;
   headingPath: string;
   path: string;
@@ -32,20 +33,23 @@ export type SearchHit = {
 
 export type SearchResult = { hits: SearchHit[]; warning: string | null };
 
-export async function searchDocs(query: string, section: string | null, limit: number): Promise<SearchResult> {
+/** Where to search: one source, or all; one section of the paths, or all. */
+export type Scope = { sourceId: number | null; section: string | null };
+
+export async function searchDocs(query: string, scope: Scope, limit: number): Promise<SearchResult> {
   query = query.slice(0, maxQueryLength);
   limit = Math.min(Math.max(Math.trunc(limit) || 1, 1), maxLimit);
-  section ||= null;
+  scope = { sourceId: scope.sourceId ?? null, section: scope.section || null };
   const warnings: string[] = [];
 
   const [byVector, byKeyword] = await Promise.all([
-    vectorSearch(query, section).catch((error: unknown) => {
+    vectorSearch(query, scope).catch((error: unknown) => {
       if (!(error instanceof EmbeddingError)) throw error;
       console.warn(`Searching by keyword only: ${error.message}`);
       warnings.push('Semantic search is unavailable, so these results match keywords only.');
       return [];
     }),
-    keywordSearch(query, section),
+    keywordSearch(query, scope),
   ]);
 
   const rank = (ids: number[], id: number) => (ids.indexOf(id) + 1 || null);
@@ -73,6 +77,7 @@ export async function searchDocs(query: string, section: string | null, limit: n
   const hits = ranked.slice(0, limit).map((r) => {
     const chunk = found.get(r.id)!;
     return {
+      source: chunk.source,
       title: chunk.title,
       headingPath: chunk.headingPath,
       path: chunk.path,
@@ -86,13 +91,13 @@ export async function searchDocs(query: string, section: string | null, limit: n
 }
 
 /** The closest chunks by cosine distance. An exact scan: there are only a few thousand. */
-async function vectorSearch(query: string, section: string | null): Promise<number[]> {
+async function vectorSearch(query: string, scope: Scope): Promise<number[]> {
   const vector = await embedQuery(query);
   const { rows } = await pool.query(
     `SELECT c.id FROM doc_chunks c JOIN doc_pages p ON p.id = c.page_id
-     WHERE c.embedding_model = $1 AND ($3::text IS NULL OR p.section = $3)
-     ORDER BY c.embedding <=> $2 LIMIT $4`,
-    [modelId, toSql(vector), section, config.candidates],
+     WHERE c.embedding_model = $1 AND ($3::text IS NULL OR p.section = $3) AND ($4::int IS NULL OR p.source_id = $4)
+     ORDER BY c.embedding <=> $2 LIMIT $5`,
+    [modelId, toSql(vector), scope.section, scope.sourceId, config.candidates],
   );
   return rows.map((r) => r.id as number);
 }
@@ -101,7 +106,7 @@ async function vectorSearch(query: string, section: string | null): Promise<numb
  * Full-text search where any word may match, ranked by ts_rank: requiring every word of a
  * question finds nothing. The words come from PostgreSQL's own parser, so they are safe in a tsquery.
  */
-async function keywordSearch(query: string, section: string | null): Promise<number[]> {
+async function keywordSearch(query: string, scope: Scope): Promise<number[]> {
   const { rows } = await pool.query(
     `WITH q AS (
        SELECT to_tsquery('simple', array_to_string(
@@ -109,18 +114,20 @@ async function keywordSearch(query: string, section: string | null): Promise<num
      )
      SELECT c.id FROM doc_chunks c JOIN doc_pages p ON p.id = c.page_id, q
      WHERE numnode(q.query) > 0 AND c.search @@ q.query AND ($2::text IS NULL OR p.section = $2)
-     ORDER BY ts_rank(c.search, q.query) DESC, c.id LIMIT $3`,
-    [query, section, config.candidates],
+       AND ($3::int IS NULL OR p.source_id = $3)
+     ORDER BY ts_rank(c.search, q.query) DESC, c.id LIMIT $4`,
+    [query, scope.section, scope.sourceId, config.candidates],
   );
   return rows.map((r) => r.id as number);
 }
 
-type Details = { title: string; headingPath: string; path: string; url: string; anchor: string | null; content: string };
+type Details = { source: string; title: string; headingPath: string; path: string; url: string; anchor: string | null; content: string };
 
 async function details(ids: number[]): Promise<Map<number, Details>> {
   const { rows } = await pool.query(
-    `SELECT c.id, p.title, c.heading_path AS "headingPath", p.path, p.url, c.anchor, c.content
-     FROM doc_chunks c JOIN doc_pages p ON p.id = c.page_id WHERE c.id = ANY($1)`,
+    `SELECT c.id, s.name AS source, p.title, c.heading_path AS "headingPath", p.path, p.url, c.anchor, c.content
+     FROM doc_chunks c JOIN doc_pages p ON p.id = c.page_id JOIN sources s ON s.id = p.source_id
+     WHERE c.id = ANY($1)`,
     [ids],
   );
   return new Map(rows.map((r) => [r.id as number, r as Details]));

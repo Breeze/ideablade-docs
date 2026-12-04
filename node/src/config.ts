@@ -1,13 +1,13 @@
 // Settings in one place. Environment variables override the ones that differ between machines.
 
 export const config = {
-  /** Root of the documentation site, with a trailing slash. The crawler never leaves it. */
+  /** The site the retrieval experiments (npm run crawl, index, eval) read by default. */
   siteUrl: new URL('https://breeze.github.io/breeze-client-v3/'),
   crawlConcurrency: 4,
   /** A crawl that finds more pages than this fails, rather than storing part of a site. */
   maxPages: 1000,
 
-  /** Its own database in the .NET repo's PostgreSQL container (port 5433). */
+  /** The database in the PostgreSQL container of compose.yaml (port 5433). */
   databaseUrl: process.env.DATABASE_URL ?? 'postgres://ideablade_docs:ideablade_docs_dev@127.0.0.1:5433/ideablade_docs',
 
   ollamaUrl: process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434',
@@ -20,7 +20,7 @@ export const config = {
    * an instruction like this one; another model may need a different one, or none.
    */
   queryPrefix:
-    'Instruct: Given a question about the Breeze JavaScript library, retrieve documentation passages that answer it\nQuery: ',
+    'Instruct: Given a question about a software library, retrieve documentation passages that answer it\nQuery: ',
 
   /** How many results each search returns before fusion and reranking. */
   candidates: 40,

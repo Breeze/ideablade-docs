@@ -58,7 +58,7 @@ describe('App', () => {
 describe('Ingestion', () => {
   it('offers to remove pages only when a run was refused for that', async () => {
     const run = {
-      id: 1, kind: 'Update', status: 'Failed', startedBy: 'admin', createdAt: '2026-01-01T00:00:00Z',
+      id: 1, sourceId: 7, kind: 'Update', status: 'Failed', startedBy: 'admin', createdAt: '2026-01-01T00:00:00Z',
       pagesAdded: 0, pagesChanged: 0, pagesRemoved: 50, chunksEmbedded: 0, chunksReused: 0,
       changes: [], error: 'Refused', requiresRemovalApproval: true,
     };
@@ -66,9 +66,10 @@ describe('Ingestion', () => {
       TestBed.resetTestingModule();
       const { http } = setUp('token');
       const fixture = TestBed.createComponent(Ingestion);
+      fixture.componentRef.setInput('id', '7');
       fixture.detectChanges();
       await settle();
-      http.expectOne(`${apiUrl}/runs`).flush([{ ...run, requiresRemovalApproval }]);
+      http.expectOne(`${apiUrl}/sources/7/runs`).flush([{ ...run, requiresRemovalApproval }]);
       await settle();
       fixture.detectChanges();
       const text = (fixture.nativeElement as HTMLElement).textContent ?? '';

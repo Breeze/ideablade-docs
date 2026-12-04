@@ -1,45 +1,61 @@
 ---
-name: breeze-docs
-description: Breeze (BreezeJS, the breeze-client npm package) - look it up with the breeze-docs MCP tools first. Use before answering any question about Breeze, and before planning, writing, changing, reviewing or debugging code that uses it, including upgrades from Breeze 2.x or 1.x, Breeze metadata, and servers that Breeze clients call.
+name: ideablade-docs
+description: IdeaBlade's libraries and sample apps - Breeze (BreezeJS, the breeze-client npm package), IdeaBlade Validation (ideablade-validation on npm, IdeaBlade.Validation on NuGet), the TempHire sample apps, and any other source the ideablade-docs MCP server lists - look them up with its tools first, before their code. Use before answering any question about them, before showing how they are used in an app, and before planning, writing, changing, reviewing or debugging code that uses them, including upgrades from Breeze 2.x or 1.x, Breeze metadata, validation metadata, and servers that their clients call.
 ---
 
-# Breeze docs
+# IdeaBlade docs
 
-The `breeze-docs` MCP server has the Breeze 3 guides and the complete API reference. They are the
-**source of truth** for Breeze 3. Most of what you remember describes Breeze 1.x and 2.x, whose
-API differs, so base every Breeze API, option and pattern you use on what the docs say.
+The `ideablade-docs` MCP server has the documentation of IdeaBlade's libraries, one **source**
+each: the Breeze 3 guides and complete API reference, the IdeaBlade Validation docs, and whatever
+else its admins have added. The server's instructions list the sources it has now. The docs are
+the **source of truth**. Most of what you remember about Breeze describes 1.x and 2.x, whose API
+differs, and IdeaBlade Validation is newer than what you remember, so base every API, option and
+pattern you use on what the docs say.
 
 ## Look it up
 
-1. **Check the version** of `breeze-client` in the project's `package.json`, if there is one.
-   These docs cover version 3. For an older version, say so, and use them only for upgrading,
-   starting with `guide/migrating-from-2x`.
-2. **Search** with `mcp__breeze-docs__search_docs`: once for the task, as a question, and once for
-   each API you are going to use, by its exact name (`EntityManager.saveChanges`). Add `section`
-   (`guide`, `query`, `metadata`, `server` or `api`) to narrow a search that finds too much. If a
-   search doesn't find the answer, try other words, then look for a likely page with
-   `mcp__breeze-docs__list_pages`.
-3. **Read around a passage** with `mcp__breeze-docs__read_page` before writing code from it. A
-   passage can leave out what is around it, such as setup, imports, limits, or that a type is
-   deprecated.
-   - **API reference** (`api/...`): read the member's section, not the page. Pass the anchor after
-     `#` in the passage's URL as `section` (`savechanges`), or the member's heading
+1. **Check the version** in the project's `package.json` or `.csproj`, if there is one. The Breeze
+   docs cover version 3. For an older version, say so, and use them only for upgrading, starting
+   with `guide/migrating-from-2x` in the Breeze 3 source.
+2. **Search** with `mcp__ideablade-docs__search_docs`: once for the task, as a question, and once
+   for each API you are going to use, by its exact name (`EntityManager.saveChanges`,
+   `createValidationService`). Pass `source` (its name, as the server's instructions list it) when
+   you know which library the question is about: Breeze and IdeaBlade Validation share words such as
+   validation, metadata and entity. Add `section` (the first part of a path, such as `api` or
+   `docs`) to narrow a search that finds too much. If a search doesn't find the answer, try other
+   words, then look for a likely page with `mcp__ideablade-docs__list_pages`.
+3. **Read around a passage** with `mcp__ideablade-docs__read_page` before writing code from it,
+   passing the passage's `source` and path. A passage can leave out what is around it, such as
+   setup, imports, limits, or that a type is deprecated.
+   - **API reference** (Breeze's `api/...`): read the member's section, not the page. Pass the
+     anchor after `#` in the passage's URL as `section` (`savechanges`), or the member's heading
      (`saveChanges()`). A section has the member's signatures, parameters, returns and notes; API
      pages run to 60,000 characters and more.
    - **Guides** (everything else): read the whole page when you write code from it, since setup and
      imports are often elsewhere on the page. For a question about one topic, its section is enough.
    - If a page or section says there are more parts, read those that cover what you are using.
 
-You are done when a passage or page you have read supports every Breeze API, option and pattern
-in your answer or code. Then give the URLs of the pages you relied on.
+You are done when a passage or page you have read supports every API, option and pattern in your
+answer or code. Then give the URLs of the pages you relied on.
+
+Look up every new question this way, follow-ups in the same conversation included.
+
+## Examples and sample apps
+
+For how a library is used in an application, the docs come first too: search for the feature
+without a `source`. The guides have examples; the sample apps' sources (TempHire) describe the
+apps; the libraries' docs have "In TempHire" notes that link the files doing each thing. Then read
+the files the docs point at: in a local clone if there is one, otherwise at the linked URL. Read
+further into the code only for what the docs don't cover, and say which parts come from the code.
 
 If the docs don't answer something, say so. Then look in the installed package's types
-(`node_modules/breeze-client`), and say which parts come from there.
+(`node_modules/breeze-client`, `node_modules/ideablade-validation`), and say which parts come from
+there.
 
 ## The server side
 
-These docs cover what a Breeze client expects from its server, and have an overview of the .NET
-server (`server/dotnet`). For server code, such as controllers, `PersistenceManager` and save
+The Breeze docs cover what a Breeze client expects from its server, and have an overview of the
+.NET server (`server/dotnet`). For server code, such as controllers, `PersistenceManager` and save
 interceptors, also use the .NET server's own docs, which the tools don't search:
 https://breeze.github.io/breeze-server-v3/
 
@@ -52,11 +68,12 @@ for exact API names and terms from the docs, and tell the user that Ollama may n
 
 If the tools are still missing or fail, tell the user, with what fits:
 
-- **Not set up:** `claude mcp add --transport http --scope user breeze-docs http://localhost:5280/mcp`,
+- **Not set up:** `claude mcp add --transport http --scope user ideablade-docs http://localhost:5280/mcp`,
   then start a new session.
-- **Not signed in:** run `/mcp`, choose `breeze-docs` and authenticate.
+- **Not signed in:** run `/mcp`, choose `ideablade-docs` and authenticate.
 - **Not running:** start the server as its README says. It needs its database, in Docker.
 
-Until they work, use the published docs at https://breeze.github.io/breeze-client-v3/ in the same
-way, and say that you did. If you can't reach those either, say that what you write about Breeze
-is unverified.
+Until they work, use the published docs in the same way, and say that you did:
+https://breeze.github.io/breeze-client-v3/ for Breeze,
+https://github.com/Breeze/ideablade-validation for IdeaBlade Validation. If you can't reach those
+either, say that what you write about these libraries is unverified.

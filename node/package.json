@@ -2,7 +2,7 @@
   "name": "ideablade-docs-server",
   "version": "0.1.0",
   "private": true,
-  "description": "Search over the Breeze 3 docs with LangChain, PostgreSQL + pgvector, Ollama embeddings and a local reranker",
+  "description": "Documentation of IdeaBlade's libraries for AI assistants: an MCP server over PostgreSQL + pgvector, with Ollama embeddings and Claude reranking",
   "type": "module",
   "engines": {
     "node": ">=26"

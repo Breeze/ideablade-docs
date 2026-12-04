@@ -8,14 +8,37 @@ export interface Me {
   isAdmin: boolean;
 }
 
+/** The whole store, and where assistants connect. */
 export interface Status {
   pages: number;
   chunks: number;
   outdatedChunks: number;
-  updatedAt: string | null;
   embeddingModel: string;
-  sourceUrl: string;
   mcpUrl: string;
+}
+
+export type SourceKind = 'site' | 'github';
+
+/** What an admin enters for a source. */
+export interface SourceInput {
+  name: string;
+  /** Where the crawl starts. The server works out the kind from it. */
+  url: string;
+  /** What assistants are told about the source. */
+  description: string | null;
+  /** Hours between automatic updates; null for none. */
+  updateEveryHours: number | null;
+}
+
+export interface Source extends SourceInput {
+  id: number;
+  kind: SourceKind;
+  pages: number;
+  chunks: number;
+  outdatedChunks: number;
+  updatedAt: string | null;
+  activeRun: { id: number; kind: RunKind; status: 'Queued' | 'Running'; stage: string | null } | null;
+  lastRun: { id: number; kind: RunKind; status: RunStatus; finishedAt: string | null } | null;
 }
 
 export type RunKind = 'Check' | 'Update' | 'Rebuild';
@@ -23,6 +46,7 @@ export type RunStatus = 'Queued' | 'Running' | 'Succeeded' | 'Failed' | 'Cancele
 
 export interface Run {
   id: number;
+  sourceId: number;
   kind: RunKind;
   status: RunStatus;
   startedBy: string;
@@ -40,10 +64,6 @@ export interface Run {
   /** The run stopped because it would have removed too many pages. */
   requiresRemovalApproval: boolean;
   error: string | null;
-}
-
-export interface Settings {
-  updateEveryHours: number | null;
 }
 
 export interface PageSummary {
@@ -64,6 +84,7 @@ export interface PageDetail {
 
 export interface SearchResult {
   hits: {
+    source: string;
     title: string;
     headingPath: string;
     path: string;
@@ -86,16 +107,24 @@ export interface UserAccount {
 export class Api {
   private readonly http = inject(HttpClient);
 
-  startRun(kind: RunKind, allowLargeRemoval = false) {
-    return this.post('/runs', { kind, allowLargeRemoval });
+  createSource(source: SourceInput) {
+    return firstValueFrom(this.http.post<Source>(`${apiUrl}/sources`, source));
+  }
+
+  updateSource(id: number, source: SourceInput) {
+    return firstValueFrom(this.http.put<Source>(`${apiUrl}/sources/${id}`, source));
+  }
+
+  deleteSource(id: number) {
+    return firstValueFrom(this.http.delete(`${apiUrl}/sources/${id}`), { defaultValue: null });
+  }
+
+  startRun(sourceId: number, kind: RunKind, allowLargeRemoval = false) {
+    return this.post(`/sources/${sourceId}/runs`, { kind, allowLargeRemoval });
   }
 
   cancelRun(id: number) {
     return this.post(`/runs/${id}/cancel`, {});
-  }
-
-  saveSettings(settings: Settings) {
-    return firstValueFrom(this.http.put(`${apiUrl}/settings`, settings), { defaultValue: null });
   }
 
   createUser(email: string, password: string, isAdmin: boolean) {
@@ -131,3 +160,17 @@ export function errorMessage(error: unknown): string {
   }
   return 'Something went wrong. See the browser console.';
 }
+
+/** What a source's kind means, for people. */
+export const kindLabels: Record<SourceKind, string> = {
+  site: 'VitePress site',
+  github: 'Markdown on GitHub',
+};
+
+/** The fields an admin edits, from a source. */
+export const sourceInput = ({ name, url, description, updateEveryHours }: SourceInput): SourceInput => ({
+  name,
+  url,
+  description,
+  updateEveryHours,
+});

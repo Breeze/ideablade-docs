@@ -1,8 +1,9 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
-import { Component, computed, effect, inject, signal } from '@angular/core';
-import { Api, Run, RunKind, Settings, Status, errorMessage } from './api';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Api, Run, RunKind, Source, Status, errorMessage, sourceInput } from './api';
 import { apiUrl } from './auth';
+import { Sources } from './sources';
 
 const pollMilliseconds = 2000;
 
@@ -16,7 +17,10 @@ const confirmations: Partial<Record<RunKind, string>> = {
   templateUrl: './ingestion.html',
 })
 export class Ingestion {
+  /** The source's, from the route. */
+  readonly id = input.required<string>();
   private readonly api = inject(Api);
+  private readonly sources = inject(Sources);
 
   protected readonly schedules = [
     { hours: 0, label: 'Never' },
@@ -27,12 +31,14 @@ export class Ingestion {
   ];
 
   private readonly status = httpResource<Status>(() => `${apiUrl}/status`);
-  private readonly settings = httpResource<Settings>(() => `${apiUrl}/settings`);
-  private readonly runs = httpResource<Run[]>(() => `${apiUrl}/runs`);
+  private readonly runs = httpResource<Run[]>(() => `${apiUrl}/sources/${this.id()}/runs`);
 
   protected readonly statusValue = computed(() => (this.status.hasValue() ? this.status.value() : undefined));
-  protected readonly settingsValue = computed(() => (this.settings.hasValue() ? this.settings.value() : undefined));
-  protected readonly runList = computed<Run[]>(() => (this.runs.hasValue() ? this.runs.value() : []));
+  protected readonly source = computed(() => this.sources.find(Number(this.id())));
+  /** Only the runs of this source: after switching sources, the previous one's stay until the new ones come. */
+  protected readonly runList = computed<Run[]>(() =>
+    this.runs.hasValue() ? this.runs.value().filter((run) => run.sourceId === Number(this.id())) : [],
+  );
   protected readonly active = computed(() =>
     this.runList().find((run) => run.status === 'Queued' || run.status === 'Running'),
   );
@@ -42,7 +48,7 @@ export class Ingestion {
 
   private readonly actionError = signal<string | null>(null);
   protected readonly error = computed(() => {
-    const failed = this.status.error() ?? this.runs.error() ?? this.settings.error();
+    const failed = this.status.error() ?? this.runs.error();
     return this.actionError() ?? (failed ? errorMessage(failed) : null);
   });
 
@@ -58,6 +64,7 @@ export class Ingestion {
         onCleanup(() => clearInterval(timer));
       } else if (wasActive) {
         this.status.reload();
+        this.sources.reload();
       }
       wasActive = isActive;
     });
@@ -68,26 +75,28 @@ export class Ingestion {
     if (question && !confirm(question)) return;
 
     this.starting.set(true);
-    await this.act(() => this.api.startRun(kind, allowLargeRemoval));
+    await this.act(() => this.api.startRun(Number(this.id()), kind, allowLargeRemoval));
     this.starting.set(false);
+    this.sources.reload();
   }
 
   protected async allowRemoval(run: Run) {
-    const question = `Remove ${run.pagesRemoved} pages from the store? Check the site first: it may only be incomplete.`;
+    const question = `Remove ${run.pagesRemoved} pages from the store? Check the source first: it may only be incomplete.`;
     if (confirm(question)) await this.start('Update', true);
   }
 
-  protected cancel(run: Run) {
-    return this.act(() => this.api.cancelRun(run.id));
+  protected async cancel(run: Run) {
+    await this.act(() => this.api.cancelRun(run.id));
+    this.sources.reload();
   }
 
-  protected async saveSchedule(value: string) {
-    await this.act(() => this.api.saveSettings({ updateEveryHours: Number(value) || null }));
-    this.settings.reload();
+  protected async saveSchedule(source: Source, value: string) {
+    await this.act(() => this.api.updateSource(source.id, { ...sourceInput(source), updateEveryHours: Number(value) || null }));
+    this.sources.reload();
   }
 
-  protected isCustom(settings: Settings) {
-    return !this.schedules.some((option) => option.hours === (settings.updateEveryHours ?? 0));
+  protected isCustom(source: Source) {
+    return !this.schedules.some((option) => option.hours === (source.updateEveryHours ?? 0));
   }
 
   /** Only a refused run can be allowed; other failures need fixing. */
