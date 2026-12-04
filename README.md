@@ -1,6 +1,16 @@
 # IdeaBlade docs
 
-An MCP server that lets AI assistants such as Claude Code look up the documentation and source code of IdeaBlade's libraries while they help build applications with them. It ships with the [Breeze 3 docs](https://breeze.github.io/breeze-client-v3/), the [IdeaBlade Validation docs](https://github.com/Breeze/ideablade-validation) and the TempHire sample apps in mind, and takes any other source an administrator adds. A Claude Code skill, installed from this repository's plugin marketplace, tells Claude to use it.
+An MCP server that lets AI assistants such as Claude Code look up the documentation and source code of IdeaBlade's libraries while they help build applications with them. A Claude Code skill, installed from this repository's plugin marketplace, tells Claude to use it.
+
+A new installation comes with these sources configured ([node/sources.json](node/sources.json)), ready to be ingested, and an administrator can add others:
+
+| Source | What it has |
+|---|---|
+| [Breeze 3 (docs)](https://breeze.github.io/breeze-client-v3/) | The guides and the complete API reference of Breeze 3, the `breeze-client` npm package |
+| [breeze-client-v3](https://github.com/Breeze/breeze-client-v3) | Breeze 3's code and tests, release notes and the changes from 2.x |
+| [breeze-server-v3](https://github.com/Breeze/breeze-server-v3) | The Breeze .NET server: its guide, release notes, the changes from 7.x, and its code and tests |
+| [IdeaBlade Validation](https://github.com/Breeze/ideablade-validation) | The docs and code of IdeaBlade Validation, for TypeScript clients and .NET servers |
+| [TempHire (Angular)](https://github.com/Breeze/temphire.angular), [TempHire (React)](https://github.com/Breeze/temphire.react), [TempHire (Server)](https://github.com/Breeze/temphire.server) | The sample app for these libraries, with its Angular and React clients and its .NET server: the docs and code |
 
 ## Contents
 
@@ -146,7 +156,7 @@ Claude on the web and the custom connectors in Claude Desktop connect from Anthr
 
 ### Install the skill
 
-Without the skill, Claude has the tools but often answers from memory instead. The [ideablade-docs skill](skills/ideablade-docs/SKILL.md) tells it to look up anything about Breeze, IdeaBlade Validation and the TempHire sample apps first, how to search and read efficiently, and what to do when the server isn't running.
+Without the skill, Claude has the tools but often answers from memory instead. The [ideablade-docs skill](skills/ideablade-docs/SKILL.md) tells it to look up anything about Breeze (the client and the .NET server), IdeaBlade Validation and the TempHire sample apps first, how to search and read efficiently, and what to do when the server isn't running.
 
 This repository is a private plugin marketplace with one plugin, `ideablade-docs`, that holds the skill.
 
@@ -204,7 +214,7 @@ The URL decides how a source is read:
 | `https://github.com/owner/repo/blob/main/README.md` (any Markdown file), or `https://github.com/owner/repo` for the README of the default branch | **Markdown on GitHub.** The crawl follows links to other Markdown files in the same repository and branch, in the starting file's folder or below; a link to a folder reads its README.md. Files come from raw.githubusercontent.com, so the repository must be public. Pages link to the files on github.com, with GitHub's anchors. |
 | Any other `https://` address | **A VitePress site**, starting from that page. The crawl follows links to pages in its folder or below. A site's API reference may be generated at build time and missing from its repository, so the published site is what's read. |
 
-- **The name is what assistants pass** as `source`, so keep it short and recognizable (`Breeze 3`). Names are unique, ignoring case.
+- **The name is what assistants pass** as `source`, so keep it short and recognizable (`Breeze 3 (docs)`). Names are unique, ignoring case.
 - **The description is what assistants are told** about the source when they connect: what the library is, and what to keep in mind (Breeze 3's says that it differs from Breeze 2.x).
 - **A page that nothing links to isn't found.** Neither kind of source reads a sitemap or lists a repository for its docs.
 - **A GitHub source can include its code** (**Include the code** in its settings). Each run then also downloads the repository's archive once and reads every code file in the starting file's folder or below: TypeScript, JavaScript, C#, project files, HTML, CSS, JSON, SQL and scripts. Generated and vendored files are left out (`node_modules`, `dist`, `bin`, `obj`, `Migrations`, `wwwroot`, lock files, `.d.ts`, `*.Designer.cs`, minified files), and so are files over 200 KB. Each passage of code links to its lines on GitHub. Submodules aren't in GitHub's archives, so a repository that includes another (the TempHire clients include the server) gets only its own code. temphire.server's 106 files made 634 passages, embedded in 3 minutes.
@@ -329,7 +339,7 @@ In `node/`, with the server running in development and the store filled. Wait a 
 
 | Command | What it checks |
 |---|---|
-| `node scripts/oauth-check.mjs` | Sign-in from discovery to tool calls, and above all what must be refused. It needs internet access, because it signs in with Claude Code's own published metadata document, and a Breeze 3 source with pages. |
+| `node scripts/oauth-check.mjs` | Sign-in from discovery to tool calls, and above all what must be refused. It needs internet access, because it signs in with Claude Code's own published metadata document, and the Breeze 3 site as a source with pages, under any name. |
 | `node scripts/sources-check.mjs` | The sources: what the admin API refuses, runs per source, the queue across sources, the schedule, and the MCP tools across sources. It adds and ingests the IdeaBlade Validation source if there isn't one. |
 | `npm run typecheck` | The server's types. There are no unit tests for the server; the admin client's are `npm test --prefix client` (from the root). |
 | `claude plugin validate .` (from the root) | The plugin marketplace. |
