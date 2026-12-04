@@ -1,0 +1,468 @@
+{
+  "about": "Each question lists the pages that answer it. A search scores when one of them is among the first results. The first 24 are the .NET server's retrieval check, unchanged. The rest were added for the Node version, worded as a developer would ask rather than as the docs' headings say it.",
+  "questions": [
+    {
+      "q": "How do I install Breeze and run a first query?",
+      "pages": [
+        "guide/getting-started"
+      ]
+    },
+    {
+      "q": "How do I use Breeze with Angular signals?",
+      "pages": [
+        "guide/angular"
+      ]
+    },
+    {
+      "q": "How can my React component re-render when an entity changes?",
+      "pages": [
+        "guide/react"
+      ]
+    },
+    {
+      "q": "How do I filter a query on two conditions combined with or?",
+      "pages": [
+        "query/predicates",
+        "guide/querying"
+      ]
+    },
+    {
+      "q": "How do I load related entities together with the main ones?",
+      "pages": [
+        "query/shaping",
+        "guide/navigation-properties",
+        "guide/querying",
+        "query/examples"
+      ]
+    },
+    {
+      "q": "page through results and get the total count",
+      "pages": [
+        "query/shaping",
+        "query/examples",
+        "guide/querying"
+      ]
+    },
+    {
+      "q": "Return only some columns instead of whole entities",
+      "pages": [
+        "query/projections"
+      ]
+    },
+    {
+      "q": "How do I query data that is already in the cache without going to the server?",
+      "pages": [
+        "query/locally",
+        "guide/entitymanager-and-caching"
+      ]
+    },
+    {
+      "q": "executeQueryLocally",
+      "pages": [
+        "api/classes/EntityManager",
+        "query/locally"
+      ]
+    },
+    {
+      "q": "EntityManager.saveChanges",
+      "pages": [
+        "api/classes/EntityManager",
+        "guide/saving-changes"
+      ]
+    },
+    {
+      "q": "How do I undo the edits a user made?",
+      "pages": [
+        "guide/change-tracking",
+        "api/classes/EntityManager"
+      ]
+    },
+    {
+      "q": "What happens when someone else changed the record before I saved it?",
+      "pages": [
+        "guide/saving-changes",
+        "guide/error-handling"
+      ]
+    },
+    {
+      "q": "How do I write my own validator?",
+      "pages": [
+        "guide/validation",
+        "api/classes/Validator"
+      ]
+    },
+    {
+      "q": "Keep unsaved changes in local storage so they survive a page reload",
+      "pages": [
+        "guide/export-import"
+      ]
+    },
+    {
+      "q": "What breaks when I upgrade from Breeze 2?",
+      "pages": [
+        "guide/migrating-from-2x"
+      ]
+    },
+    {
+      "q": "Dates are off by a few hours because of the time zone",
+      "pages": [
+        "guide/date-and-time"
+      ]
+    },
+    {
+      "q": "Generate TypeScript classes from the server metadata",
+      "pages": [
+        "guide/generating-entities"
+      ]
+    },
+    {
+      "q": "Add a computed property to an entity class",
+      "pages": [
+        "guide/extending-entities"
+      ]
+    },
+    {
+      "q": "camelCase on the client and PascalCase on the server",
+      "pages": [
+        "server/namingconvention",
+        "api/classes/NamingConvention"
+      ]
+    },
+    {
+      "q": "My web service is not a Breeze server. How do I describe its entities?",
+      "pages": [
+        "metadata/by-hand",
+        "metadata/index",
+        "metadata/",
+        "server/",
+        "server/jsonresultsadapter"
+      ]
+    },
+    {
+      "q": "Add an authorization header to every request",
+      "pages": [
+        "server/transport",
+        "guide/configuration",
+        "guide/angular",
+        "guide/extensions",
+        "api/classes/AjaxFetchAdapter",
+        "api/interfaces/AjaxAdapter"
+      ]
+    },
+    {
+      "q": "How do I unit test code that uses an EntityManager?",
+      "pages": [
+        "guide/testing"
+      ]
+    },
+    {
+      "q": "MergeStrategy.PreserveChanges",
+      "pages": [
+        "api/classes/MergeStrategy",
+        "guide/entitymanager-and-caching"
+      ]
+    },
+    {
+      "q": "Several saves at the same time fail",
+      "pages": [
+        "guide/extensions",
+        "guide/saving-changes"
+      ]
+    },
+    {
+      "q": "The Save button should only be enabled while there are pending edits",
+      "pages": [
+        "guide/change-tracking",
+        "guide/rxjs",
+        "guide/entitymanager-and-caching"
+      ]
+    },
+    {
+      "q": "The server answered 409 Conflict when I saved",
+      "pages": [
+        "guide/error-handling",
+        "guide/saving-changes"
+      ]
+    },
+    {
+      "q": "Why do my new orders have negative ids until they are saved?",
+      "pages": [
+        "guide/saving-changes",
+        "guide/creating-entities",
+        "guide/extending-entities"
+      ]
+    },
+    {
+      "q": "An address is stored inside the customer row, not in a table of its own. How do I model that?",
+      "pages": [
+        "guide/complex-properties"
+      ]
+    },
+    {
+      "q": "Will Breeze fetch an order's lines automatically when I read order.lines?",
+      "pages": [
+        "guide/navigation-properties"
+      ]
+    },
+    {
+      "q": "Fetch an order's lines only when the user expands the row",
+      "pages": [
+        "guide/navigation-properties",
+        "query/examples"
+      ]
+    },
+    {
+      "q": "Which server package versions go with breeze-client 3?",
+      "pages": [
+        "guide/versions"
+      ]
+    },
+    {
+      "q": "The browser blocks Breeze because my Content-Security-Policy forbids eval",
+      "pages": [
+        "guide/configuration"
+      ]
+    },
+    {
+      "q": "Make Breeze requests go through Angular HttpClient so my interceptors see them",
+      "pages": [
+        "guide/extensions",
+        "server/transport",
+        "guide/angular"
+      ]
+    },
+    {
+      "q": "Get entity changes as an RxJS observable",
+      "pages": [
+        "guide/rxjs",
+        "guide/extensions"
+      ]
+    },
+    {
+      "q": "Send a reason code to the server along with a save",
+      "pages": [
+        "guide/saving-changes"
+      ]
+    },
+    {
+      "q": "Save through a server method called SaveOrder instead of SaveChanges",
+      "pages": [
+        "guide/saving-changes",
+        "api/classes/SaveOptions"
+      ]
+    },
+    {
+      "q": "Pass an extra argument to a server query method that isn't a filter",
+      "pages": [
+        "query/shaping"
+      ]
+    },
+    {
+      "q": "Query results should not be added to the cache",
+      "pages": [
+        "query/shaping"
+      ]
+    },
+    {
+      "q": "How do I see which URL my query is sent to?",
+      "pages": [
+        "query/debugging",
+        "query/"
+      ]
+    },
+    {
+      "q": "My query returns plain objects instead of entities",
+      "pages": [
+        "query/debugging",
+        "server/jsonresultsadapter"
+      ]
+    },
+    {
+      "q": "Find orders with at least one line whose quantity is over 10",
+      "pages": [
+        "query/predicates"
+      ]
+    },
+    {
+      "q": "Filter on one column being greater than another column of the same row",
+      "pages": [
+        "query/predicates",
+        "guide/querying"
+      ]
+    },
+    {
+      "q": "Fill several dropdown lists with lookup data in one request",
+      "pages": [
+        "query/examples",
+        "query/projections",
+        "guide/entitymanager-and-caching"
+      ]
+    },
+    {
+      "q": "Share reference data such as countries between several EntityManagers",
+      "pages": [
+        "guide/entitymanager-and-caching"
+      ]
+    },
+    {
+      "q": "Reload entities from the server and overwrite what the user has changed",
+      "pages": [
+        "query/examples",
+        "guide/entitymanager-and-caching",
+        "api/classes/MergeStrategy",
+        "query/shaping"
+      ]
+    },
+    {
+      "q": "What is the difference between rejectChanges and acceptChanges?",
+      "pages": [
+        "guide/entitymanager-and-caching",
+        "guide/change-tracking",
+        "api/classes/EntityAspect"
+      ]
+    },
+    {
+      "q": "Check a username with the server while the user types it",
+      "pages": [
+        "guide/validation"
+      ]
+    },
+    {
+      "q": "Change the text of the message for a required field",
+      "pages": [
+        "guide/validation"
+      ]
+    },
+    {
+      "q": "Show the errors from a rejected save next to the fields",
+      "pages": [
+        "guide/validation",
+        "guide/error-handling"
+      ]
+    },
+    {
+      "q": "Attach a display label to a property in the metadata",
+      "pages": [
+        "metadata/custom",
+        "metadata/details"
+      ]
+    },
+    {
+      "q": "What does a navigation property look like in the JSON metadata?",
+      "pages": [
+        "metadata/details"
+      ]
+    },
+    {
+      "q": "Can Breeze read EDMX or CSDL metadata?",
+      "pages": [
+        "metadata/"
+      ]
+    },
+    {
+      "q": "Change the body Breeze posts when it saves",
+      "pages": [
+        "server/dataserviceadapter"
+      ]
+    },
+    {
+      "q": "Is Breeze 3 faster than Breeze 2?",
+      "pages": [
+        "guide/performance-vs-2x"
+      ]
+    },
+    {
+      "q": "Does checking every property change slow down loading thousands of entities?",
+      "pages": [
+        "guide/performance"
+      ]
+    },
+    {
+      "q": "Using Breeze with server-side rendering in Next.js",
+      "pages": [
+        "guide/react"
+      ]
+    },
+    {
+      "q": "Stop listening to entityChanged when an Angular component is destroyed",
+      "pages": [
+        "guide/angular",
+        "guide/rxjs"
+      ]
+    },
+    {
+      "q": "A compile error when a query names a property the entity doesn't have",
+      "pages": [
+        "guide/typed-queries"
+      ]
+    },
+    {
+      "q": "createEntity returns an untyped entity. How do I get my Customer class back?",
+      "pages": [
+        "guide/typed-entities",
+        "guide/generating-entities"
+      ]
+    },
+    {
+      "q": "Regenerating the entity classes wiped out the code I added to them",
+      "pages": [
+        "guide/generating-entities"
+      ]
+    },
+    {
+      "q": "A DateOnly column from .NET shows the previous day",
+      "pages": [
+        "guide/date-and-time"
+      ]
+    },
+    {
+      "q": "Set default values whenever an entity is created or loaded",
+      "pages": [
+        "guide/extending-entities",
+        "guide/creating-entities"
+      ]
+    },
+    {
+      "q": "Mark an entity for deletion",
+      "pages": [
+        "guide/change-tracking",
+        "guide/inside-the-entity",
+        "api/classes/EntityAspect"
+      ]
+    },
+    {
+      "q": "Save only the changed orders, not everything in the manager",
+      "pages": [
+        "guide/saving-changes"
+      ]
+    },
+    {
+      "q": "What happens if the user keeps editing while a save is in progress?",
+      "pages": [
+        "guide/saving-changes"
+      ]
+    },
+    {
+      "q": "Copy an order with its lines from one EntityManager to another",
+      "pages": [
+        "guide/export-import",
+        "guide/extensions",
+        "guide/navigation-properties"
+      ]
+    },
+    {
+      "q": "configureBreeze",
+      "pages": [
+        "api/functions/configureBreeze",
+        "guide/configuration"
+      ]
+    },
+    {
+      "q": "isConcurrencyError",
+      "pages": [
+        "api/functions/isConcurrencyError",
+        "guide/error-handling"
+      ]
+    }
+  ]
+}

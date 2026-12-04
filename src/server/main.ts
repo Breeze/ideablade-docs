@@ -1,0 +1,37 @@
+// npm start: migrates the database, makes sure there is an administrator, starts ingestion and the
+// HTTP server. Ctrl+C stops it, letting a running ingestion end as canceled.
+
+import { pool } from '../db.ts';
+import { createApp } from './app.ts';
+import { deleteExpired } from './auth/adapter.ts';
+import { ensureFirstAdmin } from './auth/users.ts';
+import { ingestion } from './ingestion.ts';
+import { migrate } from './schema.ts';
+import { isProduction, settings } from './settings.ts';
+
+await migrate();
+await ensureFirstAdmin();
+const app = await createApp();
+ingestion.begin();
+const cleanup = setInterval(() => deleteExpired().catch((error) => console.error('Cleanup failed:', error)), 3_600_000);
+
+const server = app.listen(settings.port, () => {
+  console.log(`Breeze docs server on ${settings.origin} (${isProduction ? 'production' : 'development'}).`);
+  console.log(`MCP: ${settings.mcpResource}. Reranker: ${settings.reranker?.name ?? 'none'}. Chunker: ${settings.chunker.name}.`);
+  if (settings.reranker?.kind === 'claude' && !process.env.ANTHROPIC_API_KEY)
+    console.warn('ANTHROPIC_API_KEY is not set, so searches will not be reranked. Set it in .env, or RERANK=none.');
+});
+
+let stopping = false;
+async function stop() {
+  if (stopping) return;
+  stopping = true;
+  console.log('Stopping.');
+  clearInterval(cleanup);
+  server.close();
+  server.closeAllConnections();
+  await ingestion.stop();
+  await pool.end();
+}
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);
