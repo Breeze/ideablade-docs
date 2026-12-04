@@ -3,6 +3,8 @@
 // Runs every question through every combination and reports, per combination:
 //   hit@1  the first result is from a page that answers the question
 //   hit@5  one of the first five is (what the .NET retrieval check counted)
+//   hit@6  one of the first six is (what search_docs returns by default)
+//   hit@10 one of the first ten is
 //   MRR    mean of 1/rank of the first right result, 0 below rank 5 (as the .NET check)
 //   ms     time per question; the first question of each reranker is left out (it loads the model)
 // Results go to evals/results/, one JSON file per run.
@@ -65,6 +67,8 @@ const summary = runs.map((r) => {
     method: r.method + (r.reranker ? ` (${r.reranker})` : ''),
     'hit@1': `${within(1)}/${n}`,
     'hit@5': `${within(top)}/${n}`,
+    'hit@6': `${within(6)}/${n}`,
+    'hit@10': `${within(k)}/${n}`,
     MRR: Number((r.ranks.reduce<number>((s, x) => s + (x !== null && x <= top ? 1 / x : 0), 0) / n).toFixed(3)),
     ms: Math.round(timed.reduce((s, x) => s + x, 0) / Math.max(1, timed.length)),
   };

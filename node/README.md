@@ -49,7 +49,14 @@ Refresh tokens are issued to every client, whether or not it asks for `offline_a
 | **recursive-1500** (the default) | 44 / 57 / 0.729 | **55 / 64 / 0.871** |
 | each heading section, 1000 characters | 35 / 53 / 0.601 | 51 / 62 / 0.826 |
 
-These were measured with a query instruction that named Breeze. With several libraries it now says "a software library", which hasn't been measured on this set.
+These were measured with a query instruction that named Breeze. With several libraries it now says "a software library". Measured again with it for the default chunker (December 2026), with the 6 passages `search_docs` returns by default, and 10:
+
+| recursive-1500 | First | Top 5 | Top 6 | Top 10 | MRR | Time per search |
+|---|---|---|---|---|---|---|
+| Hybrid | 43 | 57 | 57 | 59 | 0.722 | 164 ms |
+| With Haiku | 56 | 64 | 66 | 66 | 0.876 | 1158 ms |
+
+Without reranking, 11 of the 68 questions get no passage from a right page in the first 6, and returning 10 only finds 2 of them: the others are further down. Haiku, reading 20 candidates, moves most of them to first or second. That's why `npm run start:rerank` is worth its second wherever there is an API key; `npm start` leaves reranking off for development without one.
 
 Local cross-encoders (MiniLM, gte-modernbert, mxbai-base, bge-m3 through Transformers.js) are in the eval too. On the first 24 questions mxbai-base came close to Haiku (MRR 0.816 against 0.833), but took 20 seconds a search on a laptop CPU, against Haiku's 1.1 seconds. On this laptop's GPU through DirectML, they crashed Windows (see [src/config.ts](src/config.ts)).
 
