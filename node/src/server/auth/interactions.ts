@@ -25,7 +25,7 @@ function validFormToken(uid: string, value: unknown): boolean {
 function loginPage(uid: string, error?: string, email = ''): string {
   return page(
     'Sign in',
-    `<h1>Sign in to Breeze docs</h1>
+    `<h1>Sign in to IdeaBlade docs</h1>
 <form method="post" action="/interaction/${uid}/login">
   <input type="hidden" name="form" value="${formToken(uid)}" />
   ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
@@ -44,8 +44,8 @@ function consentPage(uid: string, clientName: string, clientId: string, redirect
   const name = escapeHtml(clientName);
   return page(
     'Allow access',
-    `<h1>Allow access to the Breeze docs?</h1>
-<p><strong>${name}</strong> wants to search and read the Breeze documentation as <strong>${escapeHtml(userName)}</strong>.</p>
+    `<h1>Allow access to the IdeaBlade docs?</h1>
+<p><strong>${name}</strong> wants to search and read the IdeaBlade documentation as <strong>${escapeHtml(userName)}</strong>.</p>
 ${documentHost ? `<p>Its identity comes from <code>${escapeHtml(documentHost)}</code>.</p>` : '<p>It chose this name itself. Nobody has checked it.</p>'}
 <p>You will be sent to <code>${escapeHtml(redirect?.host ?? redirectUri)}</code>.</p>
 ${isLoopbackRedirect(redirectUri) ? `<p class="warning">That is a program on this computer, and any program here can claim to be ${name}. Allow this only if you have just started signing in from it.</p>` : ''}

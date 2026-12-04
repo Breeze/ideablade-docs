@@ -18,7 +18,7 @@ export class Auth {
   private readonly manager = new UserManager({
     authority: `${serverUrl}/`,
     metadataUrl: `${serverUrl}/.well-known/oauth-authorization-server`,
-    client_id: 'breeze-docs-admin',
+    client_id: 'ideablade-docs-admin',
     redirect_uri: `${location.origin}/callback`,
     post_logout_redirect_uri: `${location.origin}/`,
     scope: 'docs.admin offline_access',

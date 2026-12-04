@@ -17,7 +17,7 @@ import { PostgresAdapter } from './adapter.ts';
 import { findUser } from './users.ts';
 import { page } from './pages.ts';
 
-export const adminClientId = 'breeze-docs-admin';
+export const adminClientId = 'ideablade-docs-admin';
 export const readScope = 'docs.read';
 export const adminScope = 'docs.admin';
 const maxRedirectUris = 10;
@@ -70,7 +70,7 @@ export async function createProvider(): Promise<Provider> {
     clients: [
       {
         client_id: adminClientId,
-        client_name: 'Breeze docs admin',
+        client_name: 'IdeaBlade docs admin',
         application_type: 'web',
         token_endpoint_auth_method: 'none',
         grant_types: ['authorization_code', 'refresh_token'],

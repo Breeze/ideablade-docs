@@ -8,7 +8,7 @@ export const config = {
   maxPages: 1000,
 
   /** Its own database in the .NET repo's PostgreSQL container (port 5433). */
-  databaseUrl: process.env.DATABASE_URL ?? 'postgres://breeze_docs:breeze_docs_dev@127.0.0.1:5433/breeze_docs_node',
+  databaseUrl: process.env.DATABASE_URL ?? 'postgres://ideablade_docs:ideablade_docs_dev@127.0.0.1:5433/ideablade_docs',
 
   ollamaUrl: process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434',
   embeddingModel: 'qwen3-embedding:0.6b',

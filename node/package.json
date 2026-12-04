@@ -1,5 +1,5 @@
 {
-  "name": "breeze-docs-mcp-node",
+  "name": "ideablade-docs-server",
   "version": "0.1.0",
   "private": true,
   "description": "Search over the Breeze 3 docs with LangChain, PostgreSQL + pgvector, Ollama embeddings and a local reranker",

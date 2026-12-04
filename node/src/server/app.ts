@@ -38,7 +38,7 @@ export async function createApp(): Promise<express.Express> {
       authorization_servers: [settings.issuer],
       scopes_supported: [readScope],
       bearer_methods_supported: ['header'],
-      resource_name: 'Breeze 3 documentation',
+      resource_name: 'IdeaBlade documentation',
     });
   });
 

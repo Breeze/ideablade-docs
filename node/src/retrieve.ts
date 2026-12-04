@@ -38,7 +38,7 @@ function embedQuery(question: string) {
 const toDocument = (hit: Hit) => new Document({ pageContent: chunkText(hit), metadata: hit });
 
 class VectorRetriever extends BaseRetriever {
-  lc_namespace = ['breeze_docs', 'retrievers'];
+  lc_namespace = ['ideablade_docs', 'retrievers'];
   chunker: string;
   k: number;
   constructor(chunker: string, k: number) {
@@ -52,7 +52,7 @@ class VectorRetriever extends BaseRetriever {
 }
 
 class KeywordRetriever extends BaseRetriever {
-  lc_namespace = ['breeze_docs', 'retrievers'];
+  lc_namespace = ['ideablade_docs', 'retrievers'];
   chunker: string;
   k: number;
   constructor(chunker: string, k: number) {

@@ -54,7 +54,7 @@ export const settings = {
 
   /** Only used when there are no users yet. Remove them after the first start. */
   firstAdmin: {
-    email: setting('FIRST_ADMIN_EMAIL', 'admin@breeze-docs.test'),
+    email: setting('FIRST_ADMIN_EMAIL', 'admin@ideablade-docs.test'),
     password: setting('FIRST_ADMIN_PASSWORD', 'local-development-only'),
   },
   /**

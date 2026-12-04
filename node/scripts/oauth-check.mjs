@@ -156,7 +156,7 @@ for (const host of ['localhost', '127.0.0.1']) {
 
 // The admin client
 const admin = await getTokens({
-  client_id: 'breeze-docs-admin', redirect_uri: `${origin}/callback`, scope: 'docs.admin offline_access', resource: api,
+  client_id: 'ideablade-docs-admin', redirect_uri: `${origin}/callback`, scope: 'docs.admin offline_access', resource: api,
 }, { consent: false });
 check('the admin client gets a token without consent', !!admin.access_token, JSON.stringify(admin));
 const status = await fetch(`${api}/status`, { headers: { authorization: `Bearer ${admin.access_token}` } });
@@ -165,12 +165,12 @@ check('an admin token is refused by MCP', (await callMcp(admin.access_token, 'to
 
 // Signing out, as the admin client's Sign out button does: the page submits itself in a browser.
 const signOutPage = await (await browse(
-  `/connect/logout?client_id=breeze-docs-admin&post_logout_redirect_uri=${encodeURIComponent(`${origin}/`)}`)).text();
+  `/connect/logout?client_id=ideablade-docs-admin&post_logout_redirect_uri=${encodeURIComponent(`${origin}/`)}`)).text();
 const signedOut = await browse(formAction(signOutPage), { method: 'POST', body: hiddenFields(signOutPage) });
 check('signing out returns to the admin client', signedOut.headers.get('location') === `${origin}/`,
   signedOut.headers.get('location'));
 const afterSignOut = await follow(authorizeUrl({
-  client_id: 'breeze-docs-admin', redirect_uri: `${origin}/callback`, scope: 'docs.admin', resource: api,
+  client_id: 'ideablade-docs-admin', redirect_uri: `${origin}/callback`, scope: 'docs.admin', resource: api,
 }).url);
 check('signing out ends the sign-in on the server',
   /name="Password"/.test(await afterSignOut.text()), afterSignOut.headers.get('location'));

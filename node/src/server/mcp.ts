@@ -29,7 +29,7 @@ const failure = (value: string) => ({ ...text(value), isError: true });
 
 function createServer(): McpServer {
   const server = new McpServer(
-    { name: 'breeze-docs', title: 'Breeze 3 documentation', version: '1.0.0' },
+    { name: 'ideablade-docs', title: 'IdeaBlade documentation', version: '1.0.0' },
     { instructions },
   );
   const annotations = { readOnlyHint: true, openWorldHint: false };

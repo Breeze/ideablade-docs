@@ -1,14 +1,14 @@
 # Local PostgreSQL with pgvector. The password is for local development only: the port is
 # published on 127.0.0.1, so nothing outside this machine can reach it.
-name: breeze-docs-mcp
+name: ideablade-docs
 
 services:
   db:
     image: pgvector/pgvector:0.8.7-pg18-trixie
     environment:
-      POSTGRES_USER: breeze_docs
-      POSTGRES_PASSWORD: ${BREEZE_DOCS_DB_PASSWORD:-breeze_docs_dev}
-      POSTGRES_DB: breeze_docs
+      POSTGRES_USER: ideablade_docs
+      POSTGRES_PASSWORD: ${IDEABLADE_DOCS_DB_PASSWORD:-ideablade_docs_dev}
+      POSTGRES_DB: ideablade_docs
     ports:
       # 5433, so a PostgreSQL installed on Windows can keep 5432.
       - "127.0.0.1:5433:5432"
@@ -17,7 +17,7 @@ services:
       # not in /var/lib/postgresql/data as earlier ones did.
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U breeze_docs -d breeze_docs"]
+      test: ["CMD-SHELL", "pg_isready -U ideablade_docs -d ideablade_docs"]
       interval: 5s
       timeout: 3s
       retries: 12

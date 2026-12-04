@@ -16,7 +16,7 @@ ingestion.begin();
 const cleanup = setInterval(() => deleteExpired().catch((error) => console.error('Cleanup failed:', error)), 3_600_000);
 
 const server = app.listen(settings.port, () => {
-  console.log(`Breeze docs server on ${settings.origin} (${isProduction ? 'production' : 'development'}).`);
+  console.log(`IdeaBlade docs server on ${settings.origin} (${isProduction ? 'production' : 'development'}).`);
   console.log(`MCP: ${settings.mcpResource}. Reranker: ${settings.reranker?.name ?? 'none'}. Chunker: ${settings.chunker.name}.`);
   if (settings.reranker?.kind === 'claude' && !process.env.ANTHROPIC_API_KEY)
     console.warn('ANTHROPIC_API_KEY is not set, so searches will not be reranked. Set it in .env, or RERANK=none.');

@@ -8,7 +8,7 @@ export const origin = process.env.PUBLIC_URL?.replace(/\/$/, '') ?? 'http://loca
 export const mcp = `${origin}/mcp`;
 export const api = `${origin}/api`;
 export const admin = {
-  email: process.env.FIRST_ADMIN_EMAIL ?? 'admin@breeze-docs.test',
+  email: process.env.FIRST_ADMIN_EMAIL ?? 'admin@ideablade-docs.test',
   password: process.env.FIRST_ADMIN_PASSWORD ?? 'local-development-only',
 };
 
