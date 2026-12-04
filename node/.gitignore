@@ -1,0 +1,12 @@
+node_modules/
+# Eval reports, one JSON file per run
+evals/results/
+.env
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+.models/
+# The built admin client, served by the server
+wwwroot/
+*.log
