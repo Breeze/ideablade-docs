@@ -91,7 +91,7 @@ check('read_page says when there is no such page', (await callTool('read_page', 
 const sectionOf = async (args) => textOf(await callTool('read_page', { path: 'api/classes/EntityManager', ...args }));
 const bySection = await sectionOf({ section: 'savechanges' });
 check('read_page returns one section by its anchor',
-  bySection.startsWith('Source: Breeze 3\nURL: https://') && bySection.includes('#savechanges\n\n### saveChanges()')
+  /^Source: .+\nURL: https:\/\/breeze\.github\.io\/breeze-client-v3\/api\/classes\/EntityManager#savechanges\n\n### saveChanges\(\)/.test(bySection)
     && !bySection.includes('### saveChangesValidateOnClient()') && bySection.length < 5000,
   bySection.slice(0, 200));
 check('read_page finds a section by its heading', (await sectionOf({ section: 'saveChanges()' })) === bySection);

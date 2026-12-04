@@ -1,6 +1,7 @@
 // Checks sources from outside: the admin API (adding, refusing bad input, runs per source, the
 // queue and the schedule) and the MCP tools across sources. It adds the IdeaBlade Validation
-// source if the store doesn't have it, and ingests it, and it expects a Breeze 3 source with pages.
+// source if the store doesn't have it, and ingests it, and it expects the Breeze 3 site
+// (https://breeze.github.io/breeze-client-v3/, under any name) with pages.
 // Needs the server running in development. Usage: node scripts/sources-check.mjs
 import { api, authorizeUrl, callMcp, getTokens, mcp, origin, signIn } from './oauth-client.mjs';
 
@@ -54,11 +55,11 @@ const waitFor = async (sourceId, runId, minutes = 10) => {
 
 // Adding sources, and what is refused
 let sources = (await call('GET', '/sources')).body;
-const breeze = sources.find(s => s.name === 'Breeze 3');
+const breeze = sources.find(s => s.url === 'https://breeze.github.io/breeze-client-v3/');
 check('the store has a Breeze 3 site with pages', breeze?.kind === 'site' && breeze.pages > 100, JSON.stringify(breeze));
 for (const [why, input] of [
   ['no name', { ...validation, name: ' ' }],
-  ['the same name in other case', { ...validation, name: 'breeze 3' }],
+  ['the same name in other case', { ...validation, name: breeze.name.toUpperCase() }],
   ['http', { ...validation, name: 'x', url: 'http://example.com/' }],
   ['a GitHub file that is not Markdown', { ...validation, name: 'x', url: 'https://github.com/Breeze/ideablade-validation/blob/main/js/package.json' }],
   ['a user name in the URL', { ...validation, name: 'x', url: 'https://me@example.com/' }],
@@ -101,7 +102,7 @@ check('a search in one source finds only that source', search.body.hits.length >
   && search.body.hits.every(h => h.source === validation.name), JSON.stringify(search.body).slice(0, 300));
 for (const [question, expected] of [
   ['How do I write validation rules in JSON metadata that the client and the server share?', validation.name],
-  ['What are the parameters of EntityManager.saveChanges?', 'Breeze 3'],
+  ['What are the parameters of EntityManager.saveChanges?', breeze.name],
 ]) {
   const hits = (await call('GET', `/search?q=${encodeURIComponent(question)}`)).body.hits;
   check(`a search of every source puts ${expected} first for "${question}"`, hits[0]?.source === expected,
@@ -134,13 +135,13 @@ const init = await callMcp(user.access_token, 'initialize', {
 });
 const instructions = init.body.result?.instructions ?? '';
 check('the instructions name both sources with their descriptions',
-  instructions.includes(`- Breeze 3: ${breeze.description}`) && /^- IdeaBlade Validation( \(with its code\))?: /m.test(instructions), instructions);
+  instructions.includes(`- ${breeze.name}: ${breeze.description}`) && /^- IdeaBlade Validation( \(with its code\))?: /m.test(instructions), instructions);
 
 const inOne = textOf(await tool('search_docs', { query: 'date arithmetic in expressions', source: 'ideablade validation', limit: 4 }));
 const sourceLines = [...inOne.matchAll(/^Source: (.+)$/gm)].map(m => m[1]);
 check('search_docs takes a source by name, in any case', sourceLines.length > 0 && sourceLines.every(s => s === validation.name), inOne.slice(0, 300));
 const unknown = await tool('search_docs', { query: 'x', source: 'Nope' });
-check('an unknown source is an error that lists the sources', unknown?.isError && textOf(unknown).includes('"Breeze 3"'), textOf(unknown));
+check('an unknown source is an error that lists the sources', unknown?.isError && textOf(unknown).includes(`"${breeze.name}"`), textOf(unknown));
 
 const home = await tool('read_page', { path: 'home' });
 check('read_page asks for the source when a path is in more than one', home?.isError && textOf(home).includes('more than one source'), textOf(home));
@@ -149,13 +150,13 @@ check('read_page reads the page of the source it is given', homeOfOne.startsWith
 const section = textOf(await tool('read_page', { path: 'docs/metadata', section: 'referencing-the-schema' }));
 check('read_page finds a GitHub section by its GitHub anchor',
   section.includes('/docs/metadata.md#referencing-the-schema\n\n## Referencing the schema'), section.slice(0, 300));
-const saveChanges = textOf(await tool('read_page', { path: 'api/classes/EntityManager#savechanges', source: 'Breeze 3' }));
+const saveChanges = textOf(await tool('read_page', { path: 'api/classes/EntityManager#savechanges', source: breeze.name }));
 check('read_page still finds VitePress sections', saveChanges.includes('#savechanges\n\n### saveChanges()'), saveChanges.slice(0, 200));
 
 const listed = textOf(await tool('list_pages', {}));
-check('list_pages groups the pages by source', listed.includes('## Breeze 3\n') && listed.includes(`## ${validation.name}\n`), listed.slice(0, 200));
+check('list_pages groups the pages by source', listed.includes(`## ${breeze.name}\n`) && listed.includes(`## ${validation.name}\n`), listed.slice(0, 200));
 const listedOne = textOf(await tool('list_pages', { source: validation.name, section: 'docs' }));
-check('list_pages takes a source and a section', listedOne.includes('- docs/metadata: ') && !listedOne.includes('Breeze 3'), listedOne);
+check('list_pages takes a source and a section', listedOne.includes('- docs/metadata: ') && !listedOne.includes(breeze.name), listedOne);
 
 // Code, in a source that includes its code (the store's first, if any)
 const withCode = (await call('GET', '/sources')).body.find(s => s.includeCode && s.files > 0);
@@ -178,7 +179,7 @@ else {
     const wrong = await tool('read_page', { path: hit[1], source: withCode.name, section: 'savechanges' });
     check('a code file has only line sections', wrong?.isError && textOf(wrong).includes('L10-L40'), textOf(wrong));
   }
-  const noCode = await tool('search_code', { query: 'x', source: 'Breeze 3' });
+  const noCode = await tool('search_code', { query: 'x', source: breeze.name });
   check('search_code refuses a source without code', noCode?.isError && textOf(noCode).includes("doesn't include its code"), textOf(noCode));
   const listedFiles = textOf(await tool('list_pages', { source: withCode.name, files: true }));
   check('list_pages lists the code files', listedFiles.includes(`- ${files[0].path}\n`), listedFiles.slice(0, 200));
