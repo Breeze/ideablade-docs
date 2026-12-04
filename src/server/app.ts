@@ -52,6 +52,9 @@ export async function createApp(): Promise<express.Express> {
     next();
   });
   app.use('/connect/authorize', rateLimit('authorize', 30));
+  // oidc-provider registers the client from the body checkRegistration rewrites. At the first
+  // registration after a start it logs "already parsed request body detected ... resolving to use
+  // req.body": that fallback is what this relies on, so the warning is expected.
   app.post('/connect/register', rateLimit('register', 10), express.json({ limit: '16kb' }), checkRegistration);
   app.post('/interaction/:uid/login', rateLimit('login', 10));
   app.use(interactionRoutes(provider));
