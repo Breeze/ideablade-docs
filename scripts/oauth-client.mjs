@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 
 export const settings = JSON.parse(readFileSync(
   new URL('../src/BreezeDocs.Server/appsettings.Development.json', import.meta.url), 'utf8'));
-export const origin = settings.PublicUrl;
+// PUBLIC_URL overrides it, for a server started on another address.
+export const origin = process.env.PUBLIC_URL?.replace(/\/$/, '') ?? settings.PublicUrl;
 export const mcp = `${origin}/mcp`;
 export const api = `${origin}/api`;
 

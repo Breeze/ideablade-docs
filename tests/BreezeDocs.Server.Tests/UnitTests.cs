@@ -1,6 +1,7 @@
 using System.Net;
 using BreezeDocs.Server.Auth;
 using BreezeDocs.Server.Ingestion;
+using BreezeDocs.Server.Mcp;
 using Xunit;
 
 namespace BreezeDocs.Server.Tests;
@@ -175,4 +176,75 @@ public class ClientSecurityTests
     [InlineData("/callback", false)]
     public void Redirects_go_to_https_or_this_machine(string uri, bool expected) =>
         Assert.Equal(expected, McpClients.ParseRedirectUris([uri]) is not null);
+}
+
+public class SectionTests
+{
+    private const string Page =
+        """
+        # Class: EntityManager
+
+        ## Methods
+
+        ### saveChanges()
+
+        Saves changes.
+
+        #### Parameters
+
+        ##### entities?
+
+        ```ts
+        # not a heading
+        ```
+
+        ### saveChangesValidateOnClient()
+
+        #### Parameters
+
+        ## See also
+        """;
+
+    [Theory]
+    [InlineData("saveChanges()", "savechanges")]
+    [InlineData("Class: EntityManager", "class-entitymanager")]
+    [InlineData("entities?", "entities")]
+    [InlineData("Type Parameters", "type-parameters")]
+    [InlineData("2.x and 1.x", "_2-x-and-1-x")]
+    [InlineData("`HasEntityGraph`", "hasentitygraph")]
+    public void Anchors_are_made_as_VitePress_makes_them(string heading, string anchor) =>
+        Assert.Equal(anchor, DocSections.Headings($"## {heading}")[0].Anchor);
+
+    [Fact]
+    public void Repeated_headings_get_numbered_anchors_and_code_is_skipped()
+    {
+        var anchors = DocSections.Headings(Page.ReplaceLineEndings("\n")).Select(h => h.Anchor);
+        Assert.Equal(
+            ["class-entitymanager", "methods", "savechanges", "parameters", "entities",
+             "savechangesvalidateonclient", "parameters-1", "see-also"],
+            anchors);
+    }
+
+    [Theory]
+    [InlineData("savechanges")]
+    [InlineData("#savechanges")]
+    [InlineData("https://docs.test/api/classes/EntityManager#savechanges")]
+    [InlineData("saveChanges()")]
+    [InlineData("SAVECHANGES")]
+    public void A_section_runs_to_the_next_heading_of_its_level(string name)
+    {
+        var section = DocSections.Find(Page.ReplaceLineEndings("\n"), name);
+        Assert.NotNull(section);
+        Assert.Equal("savechanges", section.Heading.Anchor);
+        Assert.StartsWith("### saveChanges()", section.Text);
+        Assert.EndsWith("```", section.Text);
+        Assert.DoesNotContain("saveChangesValidateOnClient", section.Text);
+    }
+
+    [Fact]
+    public void A_numbered_anchor_finds_the_later_heading() =>
+        Assert.Equal("#### Parameters", DocSections.Find(Page.ReplaceLineEndings("\n"), "parameters-1")?.Text);
+
+    [Fact]
+    public void An_unknown_section_is_null() => Assert.Null(DocSections.Find(Page, "nothing"));
 }

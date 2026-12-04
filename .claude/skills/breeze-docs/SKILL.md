@@ -19,9 +19,16 @@ API differs, so base every Breeze API, option and pattern you use on what the do
    (`guide`, `query`, `metadata`, `server` or `api`) to narrow a search that finds too much. If a
    search doesn't find the answer, try other words, then look for a likely page with
    `mcp__breeze-docs__list_pages`.
-3. **Read the page** with `mcp__breeze-docs__read_page` before writing code from it. A passage can
-   leave out what the rest of the page says, such as setup, imports, limits, or that a type is
-   deprecated. If the page says there are more parts, read those that cover what you are using.
+3. **Read around a passage** with `mcp__breeze-docs__read_page` before writing code from it. A
+   passage can leave out what is around it, such as setup, imports, limits, or that a type is
+   deprecated.
+   - **API reference** (`api/...`): read the member's section, not the page. Pass the anchor after
+     `#` in the passage's URL as `section` (`savechanges`), or the member's heading
+     (`saveChanges()`). A section has the member's signatures, parameters, returns and notes; API
+     pages run to 60,000 characters and more.
+   - **Guides** (everything else): read the whole page when you write code from it, since setup and
+     imports are often elsewhere on the page. For a question about one topic, its section is enough.
+   - If a page or section says there are more parts, read those that cover what you are using.
 
 You are done when a passage or page you have read supports every Breeze API, option and pattern
 in your answer or code. Then give the URLs of the pages you relied on.
