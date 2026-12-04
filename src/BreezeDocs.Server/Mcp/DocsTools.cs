@@ -20,7 +20,8 @@ public class DocsTools(DocsSearch search, DocsDbContext db)
         Documentation of Breeze 3 (the npm package breeze-client, version 3), a data management
         library for JavaScript and TypeScript clients: the guides and the complete API reference.
         Breeze 3 differs from Breeze 2.x and 1.x, so check these docs rather than relying on what
-        you remember. Start with search_docs, then call read_page for the full text of a page.
+        you remember. Start with search_docs, then call read_page for the full text of a page, or of
+        just the section a passage came from.
         """;
 
     private const string HomePath = "home";
@@ -54,29 +55,53 @@ public class DocsTools(DocsSearch search, DocsDbContext db)
     }
 
     [McpServerTool(Name = "read_page", Title = "Read a Breeze 3 docs page", ReadOnly = true, OpenWorld = false)]
-    [Description("Returns a whole page of the Breeze 3 docs as Markdown. Long pages come in parts.")]
+    [Description("Returns a page of the Breeze 3 docs as Markdown, or one section of it. Long pages come in parts. "
+        + "For one method or topic, ask for its section: API pages are long, and a section is much shorter.")]
     public async Task<string> ReadPage(
         [Description("The path from search_docs or list_pages, e.g. guide/querying.")] string path,
-        [Description("Which part of a long page to return, starting at 1.")] int part = 1,
+        [Description("Optional. Only this section: the anchor after # in a search_docs URL (e.g. savechanges), "
+            + "or a heading (e.g. saveChanges()). Without it, the whole page.")] string? section = null,
+        [Description("Which part of a long page or section to return, starting at 1.")] int part = 1,
         CancellationToken cancellationToken = default)
     {
         const int partLength = 40_000;
 
-        var wanted = path.Trim().Trim('/');
+        // A path straight from a URL, such as api/classes/EntityManager#savechanges, names a section too.
+        var hash = path.IndexOf('#');
+        var anchor = hash >= 0 ? path[(hash + 1)..] : null;
+        var wanted = (hash >= 0 ? path[..hash] : path).Trim().Trim('/');
         wanted = wanted == HomePath ? "" : wanted;
         var withSlash = wanted + "/";
         var page = await db.DocPages.AsNoTracking()
             .FirstOrDefaultAsync(p => p.Path == wanted || p.Path == withSlash, cancellationToken)
             ?? throw new McpException($"There is no page '{path}'. Use a path from search_docs or list_pages.");
 
-        var parts = Math.Max(1, (page.Markdown.Length + partLength - 1) / partLength);
+        var url = page.Url;
+        var markdown = page.Markdown;
+        var sectionName = string.IsNullOrWhiteSpace(section) ? anchor?.Trim() : section.Trim();
+        if (!string.IsNullOrEmpty(sectionName))
+        {
+            var found = DocSections.Find(page.Markdown, sectionName);
+            if (found is null)
+            {
+                var contents = DocSections.Headings(page.Markdown)
+                    .Where(h => h.Level is 2 or 3)
+                    .Select(h => $"{new string(' ', 2 * (h.Level - 2))}- {h.Text} ({h.Anchor})");
+                throw new McpException(
+                    $"'{DisplayPath(wanted)}' has no section '{sectionName}'. Its sections:\n{string.Join('\n', contents)}");
+            }
+            url = $"{page.Url}#{found.Heading.Anchor}";
+            markdown = found.Text;
+        }
+
+        var parts = Math.Max(1, (markdown.Length + partLength - 1) / partLength);
         if (part < 1 || part > parts)
             throw new McpException($"'{path}' has {parts} part(s).");
 
         var start = (part - 1) * partLength;
-        var body = page.Markdown.Substring(start, Math.Min(partLength, page.Markdown.Length - start));
+        var body = markdown.Substring(start, Math.Min(partLength, markdown.Length - start));
         var more = part < parts ? $"\n\n(Part {part} of {parts}. Call read_page with part {part + 1} for more.)" : "";
-        return $"URL: {page.Url}\n\n{body}{more}";
+        return $"URL: {url}\n\n{body}{more}";
     }
 
     [McpServerTool(Name = "list_pages", Title = "List the Breeze 3 docs pages", ReadOnly = true, OpenWorld = false)]

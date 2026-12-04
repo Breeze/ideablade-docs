@@ -67,7 +67,7 @@ Claude on the web and the custom connectors in Claude Desktop connect from Anthr
 | Tool | What it does |
 |---|---|
 | `search_docs` | Finds passages for a question or an API name. Optionally only in one section. |
-| `read_page` | Returns a whole page as Markdown, in parts if it's long. |
+| `read_page` | Returns a page as Markdown, or one section of it, in parts if it's long. A section is named by the anchor in a search result's URL (`api/classes/EntityManager#savechanges`) or by its heading (`saveChanges()`). |
 | `list_pages` | Lists the pages and their paths. |
 
 ## Ingestion
