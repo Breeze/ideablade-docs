@@ -6,7 +6,7 @@ Gives AI assistants such as Claude the documentation of IdeaBlade's libraries, s
 VitePress site ─┐
 GitHub Markdown ┼─crawl──> Markdown, code ──split──> chunks ──Ollama──> PostgreSQL + pgvector
 GitHub code    ─┘                                                              │
-Claude Code ──OAuth 2.1──> /mcp   search_docs, search_code, read_page, list_pages ┤── hybrid search ── Claude Haiku reranks
+Claude Code ──OAuth 2.1──> /mcp   search_docs, search_code, read_page, list_pages ┤── hybrid search ── Claude Haiku reranks (optional)
 Admin client ──OAuth 2.1──> /api  sources, ingestion, pages, search, users
 ```
 
@@ -16,7 +16,7 @@ Admin client ──OAuth 2.1──> /api  sources, ingestion, pages, search, use
 | Store | PostgreSQL 18 with pgvector, in Docker ([compose.yaml](compose.yaml)) |
 | Embeddings | `qwen3-embedding:0.6b` on a local Ollama, 1024 dimensions, through LangChain: free, and nothing leaves the machine |
 | Chunks | LangChain's `RecursiveCharacterTextSplitter` for Markdown, 1500 characters with 200 overlap |
-| Reranking | Claude Haiku 5.5 through the Anthropic SDK, about $0.001 and 1.1 seconds a search |
+| Reranking | Optional (`npm run start:rerank`): Claude Haiku 5.5 through the Anthropic SDK, about $0.001 and 1.1 seconds a search |
 | Sign-in | [oidc-provider](https://github.com/panva/node-oidc-provider); the server is its own authorization server |
 | Admin client ([client/](client)) | Angular 22, zoneless, with `oidc-client-ts` |
 
@@ -36,7 +36,7 @@ ollama pull qwen3-embedding:0.6b
 docker compose up -d --wait
 ```
 
-Reranking needs an Anthropic API key in `node/.env` (it's gitignored). This asks for it without showing it:
+Reranking is optional and off by default. To use it, put an Anthropic API key in `node/.env` (it's gitignored). This asks for it without showing it:
 
 ```powershell
 $k = Read-Host "Anthropic API key" -AsSecureString; "ANTHROPIC_API_KEY=$([Net.NetworkCredential]::new('', $k).Password)" | Set-Content -Encoding ascii node/.env
@@ -49,6 +49,8 @@ npm ci --prefix node
 ```powershell
 npm start --prefix node
 ```
+
+That starts the server without reranking. `npm run start:rerank --prefix node` starts it with Claude Haiku reranking the search results, which needs the API key.
 
 The server listens on http://localhost:5280 and applies database migrations when it starts. The first administrator is `admin@ideablade-docs.test` with the password `local-development-only`, created only when there are no users, for local development only.
 

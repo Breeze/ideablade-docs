@@ -22,7 +22,7 @@ Environment variables, or `.env` in this folder (gitignored). In development eve
 | `ADMIN_ORIGINS` | Where the admin client runs besides `PUBLIC_URL`, comma separated. Default `http://localhost:4300`, its dev server. |
 | `FIRST_ADMIN_EMAIL`, `FIRST_ADMIN_PASSWORD` | Only for the first start. Remove them afterwards. |
 | `ANTHROPIC_API_KEY` | For reranking with Claude. |
-| `RERANK` | `claude-haiku` (default), a local reranker such as `mxbai-base`, or `none`. |
+| `RERANK` | `none` (default), `claude-haiku`, or a local reranker such as `mxbai-base`. `npm run start:rerank` starts the server with `claude-haiku`, unless `RERANK` names another. |
 | `CHUNKER` | `recursive-1500` (default), `heading`, `heading-1500` or `section-1000`. A change re-splits every page at the next update. |
 | `OLLAMA_URL` | Default `http://127.0.0.1:11434`. Keep Ollama on a private network: it has no sign-in. |
 | `TRUST_PROXY` | The addresses of your reverse proxies. Without them, the server doesn't believe their HTTPS and client address headers. |

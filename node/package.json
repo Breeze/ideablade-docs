@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server/main.ts",
+    "start:rerank": "node --env-file-if-exists=.env src/server/main.ts --rerank",
     "crawl": "node --env-file-if-exists=.env src/cli/crawl.ts",
     "index": "node --env-file-if-exists=.env src/cli/index-chunks.ts",
     "search": "node --env-file-if-exists=.env src/cli/search.ts",

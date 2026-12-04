@@ -35,8 +35,12 @@ function parseOrigin(value: string): URL {
 
 const publicUrl = parseOrigin(required('PUBLIC_URL', 'http://localhost:5280'));
 const origin = publicUrl.origin;
-// Claude Haiku reranks by default: in the eval it ranked best, adding about 1.1 seconds a search (20 passages).
-const rerank = (process.env.RERANK || 'claude-haiku').trim();
+// No reranking by default. `npm run start:rerank` (the --rerank flag) turns it on, with Claude Haiku
+// unless RERANK names another reranker: in the eval Haiku ranked best, adding about 1.1 seconds a
+// search (20 passages) and about $0.001.
+const rerankFlag = process.argv.includes('--rerank');
+const rerankSetting = (process.env.RERANK || 'none').trim();
+const rerank = rerankFlag && rerankSetting === 'none' ? 'claude-haiku' : rerankSetting;
 // recursive-1500 ranked best with reranking: 55 of 68 first, MRR 0.871 (heading: 50, 0.827).
 const chunker = setting('CHUNKER', 'recursive-1500') ?? 'recursive-1500';
 
@@ -66,8 +70,9 @@ export const settings = {
   /** Which chunker the store uses. A change takes effect at the next update, which re-splits every page. */
   chunker: getChunker(chunker),
   /**
-   * RERANK: a reranker name (claude-haiku, the default; mxbai-base and the other local ones), or
-   * none. Claude needs ANTHROPIC_API_KEY, sends each question and its candidate passages to
+   * RERANK: a reranker name (claude-haiku; mxbai-base and the other local ones), or none (the
+   * default). The --rerank flag (npm run start:rerank) means claude-haiku unless RERANK names
+   * another. Claude needs ANTHROPIC_API_KEY, sends each question and its candidate passages to
    * Anthropic, and costs about $0.001 a search.
    */
   reranker: rerank === 'none' ? undefined : getReranker(rerank),

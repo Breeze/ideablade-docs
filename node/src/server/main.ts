@@ -19,7 +19,7 @@ const server = app.listen(settings.port, () => {
   console.log(`IdeaBlade docs server on ${settings.origin} (${isProduction ? 'production' : 'development'}).`);
   console.log(`MCP: ${settings.mcpResource}. Reranker: ${settings.reranker?.name ?? 'none'}. Chunker: ${settings.chunker.name}.`);
   if (settings.reranker?.kind === 'claude' && !process.env.ANTHROPIC_API_KEY)
-    console.warn('ANTHROPIC_API_KEY is not set, so searches will not be reranked. Set it in .env, or RERANK=none.');
+    console.warn('ANTHROPIC_API_KEY is not set, so searches will not be reranked. Set it in .env, or start without reranking (npm start).');
 });
 
 let stopping = false;
