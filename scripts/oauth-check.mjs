@@ -86,6 +86,21 @@ check('search_docs finds passages, by meaning too',
 check('read_page returns a page', textOf(await callTool('read_page', { path: 'guide/querying' })).includes('# Querying'));
 check('list_pages lists a section', textOf(await callTool('list_pages', { section: 'query' })).includes('query/predicates'));
 check('read_page says when there is no such page', (await callTool('read_page', { path: 'missing' }))?.isError === true);
+
+// One section instead of a whole page: by anchor, by heading, and as path#anchor from a URL.
+const sectionOf = async (args) => textOf(await callTool('read_page', { path: 'api/classes/EntityManager', ...args }));
+const bySection = await sectionOf({ section: 'savechanges' });
+check('read_page returns one section by its anchor',
+  bySection.startsWith('URL: https://') && bySection.includes('#savechanges\n\n### saveChanges()')
+    && !bySection.includes('### saveChangesValidateOnClient()') && bySection.length < 5000,
+  bySection.slice(0, 200));
+check('read_page finds a section by its heading', (await sectionOf({ section: 'saveChanges()' })) === bySection);
+check('read_page takes path#anchor', (await sectionOf({ path: 'api/classes/EntityManager#savechanges' })) === bySection);
+const noSection = await callTool('read_page', { path: 'api/classes/EntityManager', section: 'no-such-thing' });
+check('read_page lists the sections when there is no such section',
+  noSection?.isError === true && textOf(noSection).includes('saveChanges() (savechanges)'), textOf(noSection).slice(0, 200));
+const anchored = await callTool('search_docs', { query: 'parameters of EntityManager.saveChanges', limit: 3 });
+check('search results link to their section', /URL: \S+#\S+/.test(textOf(anchored)), textOf(anchored).slice(0, 300));
 check('consent is asked for again', (await follow(authorizeUrl(base).url)).status === 200);
 
 // Refusals

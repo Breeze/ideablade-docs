@@ -10,16 +10,41 @@ import type { Chunk, Chunker } from './types.ts';
 const markdownSplitter = (chunkSize: number, chunkOverlap: number) =>
   RecursiveCharacterTextSplitter.fromLanguage('markdown', { chunkSize, chunkOverlap });
 
-/** LangChain's default way: the whole page, split by size. Each chunk only knows its page title. */
+/**
+ * LangChain's default way: the whole page, split by size. Each chunk is embedded with its page
+ * title only. It also gets the anchor of the section it starts in (of level 3 or above), which
+ * isn't embedded: search results link to it, and read_page can return that section alone.
+ */
 export function recursiveChunker(name: string, size: number, overlap: number): Chunker {
   const splitter = markdownSplitter(size, overlap);
   return {
     name,
     description: `Whole page through RecursiveCharacterTextSplitter (markdown), ${size} characters, ${overlap} overlap; page title as context.`,
     async split(page) {
-      const markdown = searchableSections(page).flatMap(render).join('\n\n');
+      const sections = searchableSections(page);
+      // Where each section starts in the joined Markdown, and the anchor of the nearest heading of
+      // level 2 or 3 at or before it: in the API reference that's the member (### saveChanges()),
+      // not its Parameters or Returns, which are too small to read alone.
+      const starts: { offset: number; anchor: string | null }[] = [];
+      let offset = 0;
+      let anchor: string | null = null;
+      for (const section of sections) {
+        if (section.level <= 3) anchor = section.anchor ?? anchor;
+        starts.push({ offset, anchor });
+        offset += render(section).join('\n\n').length + 2;
+      }
+      const markdown = sections.flatMap(render).join('\n\n');
       const texts = await splitter.splitText(markdown);
-      return texts.map((content) => ({ headingPath: page.title, anchor: null, content }));
+
+      // Chunks come in order and overlap, so each one starts after the previous one's start.
+      let from = 0;
+      return texts.map((content) => {
+        const at = markdown.indexOf(content, from);
+        if (at >= 0) from = at + 1;
+        const position = at >= 0 ? at : from;
+        const section = starts.findLast((s) => s.offset <= position);
+        return { headingPath: page.title, anchor: section?.anchor ?? null, content };
+      });
     },
   };
 }

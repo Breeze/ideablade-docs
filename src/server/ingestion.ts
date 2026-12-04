@@ -16,7 +16,8 @@ import { settings } from './settings.ts';
  * Increase after changing the HTML conversion, the extractor or a chunker. The next update then
  * processes every page again, but only embeds chunks whose text is different.
  */
-const pipelineVersion = 1;
+// 2: recursive chunks carry the anchor of the section they start in.
+const pipelineVersion = 2;
 /** Small enough that each request is quick on a laptop, so progress shows and Cancel works. */
 const batchSize = 16;
 const pollInterval = 30_000;

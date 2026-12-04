@@ -15,7 +15,7 @@ Admin client ──OAuth 2.1──> /api  ingestion, pages, search, users ──
 | Store | PostgreSQL 18 with pgvector, in the .NET repo's Docker container (its own database, `breeze_docs_node`) |
 | Embeddings | `qwen3-embedding:0.6b` on a local Ollama, 1024 dimensions, through LangChain |
 | Chunks | LangChain's `RecursiveCharacterTextSplitter` for Markdown, 1500 characters with 200 overlap |
-| Reranking | Claude Haiku 5.5 through the Anthropic SDK, about $0.001 a search |
+| Reranking | Claude Haiku 5.5 through the Anthropic SDK, about $0.001 and 1.1 seconds a search |
 | Sign-in | [oidc-provider](https://github.com/panva/node-oidc-provider); the server is its own authorization server |
 | Admin client | The .NET repo's Angular client, unchanged |
 
@@ -65,6 +65,8 @@ Start a new session, run `/mcp`, choose `breeze-docs` and authenticate. The .NET
 
 Hybrid search finds candidates: vectors for meaning, PostgreSQL full-text search for exact API names, fused by reciprocal rank. Claude Haiku then reads the question with the best 20 candidates and puts them in order. If Ollama is away, search uses keywords only; if Claude is away, results stay in search order. Either way the result says so.
 
+Each passage's URL ends in the anchor of the section it starts in (of level 3 or above: in the API reference, the member, such as `#savechanges`). `read_page` can return that section alone: for the median passage, about a tenth of what the whole page returns.
+
 `npm run eval` measures this on 68 questions, each with the pages that answer it ([evals/questions.json](evals/questions.json); the first 24 are the .NET server's retrieval check). On all 68, counting a result when it's from a right page:
 
 | Chunker | Hybrid: first / top 5 / MRR | With Haiku: first / top 5 / MRR |
@@ -74,7 +76,7 @@ Hybrid search finds candidates: vectors for meaning, PostgreSQL full-text search
 | **recursive-1500** (the default) | 44 / 57 / 0.729 | **55 / 64 / 0.871** |
 | each heading section, 1000 characters | 35 / 53 / 0.601 | 51 / 62 / 0.826 |
 
-Local cross-encoders (MiniLM, gte-modernbert, mxbai-base, bge-m3 through Transformers.js) are in the eval too. On the first 24 questions mxbai-base came close to Haiku (MRR 0.816 against 0.833), but took 20 seconds a search on a laptop CPU, against about half a second. On this laptop's GPU through DirectML, they crashed Windows (see [src/config.ts](src/config.ts)).
+Local cross-encoders (MiniLM, gte-modernbert, mxbai-base, bge-m3 through Transformers.js) are in the eval too. On the first 24 questions mxbai-base came close to Haiku (MRR 0.816 against 0.833), but took 20 seconds a search on a laptop CPU, against Haiku's 1.1 seconds. On this laptop's GPU through DirectML, they crashed Windows (see [src/config.ts](src/config.ts)).
 
 The questions were written by someone who knew the docs, so they likely share its wording more than real questions would.
 

@@ -35,7 +35,7 @@ function parseOrigin(value: string): URL {
 
 const publicUrl = parseOrigin(required('PUBLIC_URL', 'http://localhost:5280'));
 const origin = publicUrl.origin;
-// Claude Haiku reranks by default: in the eval it ranked best, in about half a second a search.
+// Claude Haiku reranks by default: in the eval it ranked best, adding about 1.1 seconds a search (20 passages).
 const rerank = (process.env.RERANK || 'claude-haiku').trim();
 // recursive-1500 ranked best with reranking: 55 of 68 first, MRR 0.871 (heading: 50, 0.827).
 const chunker = setting('CHUNKER', 'recursive-1500') ?? 'recursive-1500';
