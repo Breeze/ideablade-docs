@@ -14,6 +14,7 @@
     "index": "node --env-file-if-exists=.env src/cli/index-chunks.ts",
     "search": "node --env-file-if-exists=.env src/cli/search.ts",
     "eval": "node --env-file-if-exists=.env src/cli/eval.ts",
+    "export-sources": "node --env-file-if-exists=.env src/cli/export-sources.ts",
     "typecheck": "tsc"
   },
   "allowScripts": {

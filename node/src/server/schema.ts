@@ -161,13 +161,15 @@ const migrations: string[] = [
   `,
 ];
 
-export async function migrate(): Promise<void> {
+/** Brings the database up to date. True if it was new: no migration had been applied yet. */
+export async function migrate(): Promise<boolean> {
   const client = await pool.connect();
   try {
     await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (version int PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
     // One server at a time: a second waits here instead of applying the same migration.
     await client.query('SELECT pg_advisory_lock(5280)');
     const { rows } = await client.query<{ version: number }>('SELECT coalesce(max(version), 0) AS version FROM schema_migrations');
+    const created = rows[0]!.version === 0;
     for (let version = rows[0]!.version + 1; version <= migrations.length; version++) {
       await client.query('BEGIN');
       try {
@@ -180,6 +182,7 @@ export async function migrate(): Promise<void> {
         throw error;
       }
     }
+    return created;
   } finally {
     await client.query('SELECT pg_advisory_unlock(5280)').catch(() => {});
     client.release();

@@ -1,6 +1,8 @@
 // The sources of documentation: each has a name, the URL its crawl starts from, and its own
 // ingestion runs and schedule.
 
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { pool } from '../db.ts';
 import { detectKind, type SourceKind } from '../site/kinds.ts';
 
@@ -111,4 +113,40 @@ export async function deleteSource(id: number): Promise<'deleted' | 'missing' | 
     [id],
   );
   return rowCount === 1 ? 'deleted' : 'busy';
+}
+
+/**
+ * The sources a new database starts with: sources.json in node/, written from a configured store
+ * by npm run export-sources. They have no pages until they are ingested.
+ */
+export const seedFile = path.resolve(import.meta.dirname, '..', '..', 'sources.json');
+
+type Seed = Pick<Source, 'name' | 'url' | 'description' | 'includeCode' | 'updateEveryHours'>;
+
+/** Writes every source, in the order they were added, to sources.json. */
+export async function exportSources(): Promise<number> {
+  const { rows } = await pool.query(`SELECT ${columns} FROM sources ORDER BY id`);
+  const seeds: Seed[] = (rows as Source[]).map(({ name, url, description, includeCode, updateEveryHours }) => ({
+    name,
+    url,
+    description,
+    includeCode,
+    updateEveryHours,
+  }));
+  await writeFile(seedFile, `${JSON.stringify({ sources: seeds }, null, 2)}
+`);
+  return seeds.length;
+}
+
+/** Adds the sources in sources.json, checked as the admin API checks them. Returns how many. */
+export async function seedSources(): Promise<number> {
+  let seeds: Seed[];
+  try {
+    seeds = JSON.parse(await readFile(seedFile, 'utf8')).sources;
+  } catch (error) {
+    if ((error as { code?: string }).code === 'ENOENT') return 0;
+    throw new Error(`${seedFile} can't be read: ${(error as Error).message}`);
+  }
+  for (const seed of seeds) await createSource(seed);
+  return seeds.length;
 }

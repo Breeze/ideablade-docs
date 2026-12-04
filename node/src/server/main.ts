@@ -1,5 +1,5 @@
-// npm start: migrates the database, makes sure there is an administrator, starts ingestion and the
-// HTTP server. Ctrl+C stops it, letting a running ingestion end as canceled.
+// npm start: migrates the database, adds the sources of sources.json to a new one, makes sure there
+// is an administrator, starts ingestion and the HTTP server. Ctrl+C stops it, letting a running ingestion end as canceled.
 
 import { pool } from '../db.ts';
 import { createApp } from './app.ts';
@@ -7,9 +7,13 @@ import { deleteExpired } from './auth/adapter.ts';
 import { ensureFirstAdmin } from './auth/users.ts';
 import { ingestion } from './ingestion.ts';
 import { migrate } from './schema.ts';
+import { seedFile, seedSources } from './sources.ts';
 import { isProduction, settings } from './settings.ts';
 
-await migrate();
+if (await migrate()) {
+  const added = await seedSources();
+  if (added) console.log(`Added ${added} sources from ${seedFile}. They have no pages until they are ingested.`);
+}
 await ensureFirstAdmin();
 const app = await createApp();
 ingestion.begin();

@@ -89,7 +89,7 @@ You need Docker Desktop, [Ollama](https://ollama.com) and Node.js 26. Start Dock
    npm start --prefix node
    ```
 
-   It listens on http://localhost:5280 and updates the database schema when it starts. On the first start it creates an administrator, `admin@ideablade-docs.test` with the password `local-development-only`, for local development only.
+   It listens on http://localhost:5280 and updates the database schema when it starts. On the first start, with a new database, it adds the sources listed in [node/sources.json](node/sources.json) and creates an administrator, `admin@ideablade-docs.test` with the password `local-development-only`, for local development only.
 
 4. In a second terminal, start the admin client:
 
@@ -98,7 +98,7 @@ You need Docker Desktop, [Ollama](https://ollama.com) and Node.js 26. Start Dock
    npm start --prefix client
    ```
 
-   Open http://localhost:4300 and sign in. Add a source (see [Sources](#sources)) and click **Update** on its **Ingestion** tab. The first update of Breeze 3 takes about 6 minutes.
+   Open http://localhost:4300 and sign in. The sources are there, but have no pages yet: click **Update** on each one's **Ingestion** tab (the runs queue up, one at a time). The first update of Breeze 3 (docs) takes about 6 minutes, and the repositories with their code take longer.
 
    Instead of the dev server, you can build the client once with `npm run build --prefix client`; the server then serves it at http://localhost:5280.
 
@@ -195,6 +195,7 @@ The URL decides how a source is read:
 - **A page that nothing links to isn't found.** Neither kind of source reads a sitemap or lists a repository for its docs.
 - **A GitHub source can include its code** (**Include the code** in its settings). Each run then also downloads the repository's archive once and reads every code file in the starting file's folder or below: TypeScript, JavaScript, C#, project files, HTML, CSS, JSON, SQL and scripts. Generated and vendored files are left out (`node_modules`, `dist`, `bin`, `obj`, `Migrations`, `wwwroot`, lock files, `.d.ts`, `*.Designer.cs`, minified files), and so are files over 200 KB. Each passage of code links to its lines on GitHub. Submodules aren't in GitHub's archives, so a repository that includes another (the TempHire clients include the server) gets only its own code. temphire.server's 106 files made 634 passages, embedded in 3 minutes.
 - **A branch with a slash in its name won't work** in a GitHub URL: the branch is one segment of the path.
+- **A new database starts with the sources in [node/sources.json](node/sources.json),** without their pages. After adding or changing sources, run `npm run export-sources` in `node/` to write them to that file, and commit it. A database that already exists is never changed by it, even when it has no sources.
 - **Deleting a source** removes its pages and run history. A source with a queued or running run can't be deleted.
 - **Changing the URL** takes effect at the next run. If most pages then look gone, the removal guard below asks for approval.
 
