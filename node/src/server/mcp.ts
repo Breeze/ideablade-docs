@@ -33,6 +33,30 @@ const fenced = (text: string, language: string) => {
   return `${fence}${language}\n${text.replace(/\n$/, '')}\n${fence}`;
 };
 
+type ToolResult = ReturnType<typeof text> & { isError?: boolean };
+
+/**
+ * Logs each tool call when it ends: the tool, who called it, its arguments, whether it failed, how
+ * long the answer is and how long it took. A failure's reason is what the model was told.
+ */
+function logged<Args>(tool: string, caller: string, handler: (args: Args) => Promise<ToolResult>) {
+  return async (args: Args): Promise<ToolResult> => {
+    const started = performance.now();
+    const call = `${tool} by ${caller} ${JSON.stringify(args)}`;
+    const ms = () => `${Math.round(performance.now() - started)} ms`;
+    try {
+      const result = await handler(args);
+      const output = result.content[0]?.text ?? '';
+      const outcome = result.isError ? `failed: ${output.split('\n')[0]}` : `${output.length.toLocaleString('en-US')} characters`;
+      console.log(`[mcp] ${call}: ${outcome}, ${ms()}`);
+      return result;
+    } catch (error) {
+      console.log(`[mcp] ${call}: threw ${error instanceof Error ? error.message : String(error)}, ${ms()}`);
+      throw error;
+    }
+  };
+}
+
 /** What the assistant is told at the start: the sources, and how to use the tools. */
 function instructions(sources: Source[]): string {
   const list = sources
@@ -55,7 +79,7 @@ search_docs, which searches every source unless you name one, then call read_pag
 text of a page, or of just the section a passage came from.${code}`;
 }
 
-async function createServer(): Promise<McpServer> {
+async function createServer(caller: string): Promise<McpServer> {
   const sources = await listSources();
   const names = sources.map((s) => s.name);
   const sourceNames = names.length ? names.map((n) => `"${n}"`).join(', ') : 'none yet';
@@ -93,7 +117,7 @@ async function createServer(): Promise<McpServer> {
       },
       annotations,
     },
-    async ({ query, source: sourceName, section, limit }) => {
+    logged('search_docs', caller, async ({ query, source: sourceName, section, limit }) => {
       if (!query.trim()) return failure('query is empty.');
       const { source, error } = resolve(sourceName);
       if (error) return error;
@@ -106,7 +130,7 @@ async function createServer(): Promise<McpServer> {
           `## ${hit.headingPath}\nSource: ${hit.source}\nPath: ${displayPath(hit.path)}\nURL: ${hit.url}\n\n` +
           `${hit.content}\n\n---\n\n`;
       return text(output);
-    },
+    }),
   );
 
   const codeSources = sources.filter((s) => s.includeCode).map((s) => `"${s.name}"`);
@@ -129,7 +153,7 @@ async function createServer(): Promise<McpServer> {
       },
       annotations,
     },
-    async ({ query, source: sourceName, section, limit }) => {
+    logged('search_code', caller, async ({ query, source: sourceName, section, limit }) => {
       if (!query.trim()) return failure('query is empty.');
       const { source, error } = resolve(sourceName);
       if (error) return error;
@@ -146,7 +170,7 @@ async function createServer(): Promise<McpServer> {
           `Path: ${hit.path}#${lines}\nURL: ${hit.url}\n\n${fenced(hit.content, languageOf(hit.path))}\n\n---\n\n`;
       }
       return text(output);
-    },
+    }),
   );
 
   server.registerTool(
@@ -176,7 +200,7 @@ async function createServer(): Promise<McpServer> {
       },
       annotations,
     },
-    async ({ path, source: sourceName, section, part = 1 }) => {
+    logged('read_page', caller, async ({ path, source: sourceName, section, part = 1 }) => {
       const { source, error } = resolve(sourceName);
       if (error) return error;
       // A path straight from a URL, such as api/classes/EntityManager#savechanges, names a section too.
@@ -245,7 +269,7 @@ async function createServer(): Promise<McpServer> {
       const body = markdown.slice((part - 1) * partLength, part * partLength);
       const more = part < parts ? `\n\n(Part ${part} of ${parts}. Call read_page with part ${part + 1} for more.)` : '';
       return text(`Source: ${page.source}\nURL: ${url}\n\n${body}${more}`);
-    },
+    }),
   );
 
   server.registerTool(
@@ -262,7 +286,7 @@ async function createServer(): Promise<McpServer> {
       },
       annotations,
     },
-    async ({ source: sourceName, section, files = false }) => {
+    logged('list_pages', caller, async ({ source: sourceName, section, files = false }) => {
       const { source, error } = resolve(sourceName);
       if (error) return error;
       const { rows } = await pool.query(
@@ -279,7 +303,7 @@ async function createServer(): Promise<McpServer> {
         output += files ? `- ${page.path}\n` : `- ${displayPath(page.path)}: ${page.title}\n`;
       }
       return text(output.trimEnd());
-    },
+    }),
   );
 
   return server;
@@ -287,7 +311,7 @@ async function createServer(): Promise<McpServer> {
 
 /** Answers one MCP request. Authentication has already happened. */
 export async function handleMcp(request: Request, response: Response): Promise<void> {
-  const server = await createServer();
+  const server = await createServer(request.caller?.user.email ?? 'unknown');
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   response.on('close', () => {
     void transport.close();
