@@ -1,11 +1,10 @@
-bin/
-obj/
 node_modules/
-.vs/
 .angular/
 dist/
-*.user
-*.pfx
+.vs/
+.vscode/
+.idea/
 .env
-TestResults/
-src/BreezeDocs.Server/wwwroot/
+*.log
+# The built admin client, served by the Node server
+node/wwwroot/

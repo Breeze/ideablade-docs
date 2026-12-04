@@ -45,7 +45,7 @@
               ],
               "outputHashing": "all",
               "outputPath": {
-                "base": "../src/BreezeDocs.Server/wwwroot",
+                "base": "../node/wwwroot",
                 "browser": ""
               }
             },
