@@ -68,23 +68,29 @@ Claude can't make the embeddings: Anthropic has [no embedding model](https://pla
 
 ## Run the server
 
-You need Docker Desktop, [Ollama](https://ollama.com) and Node.js 26. Start Docker Desktop and Ollama, then run these in the repository's root (with nvs, run `nvs use 26.13.1` first).
+It runs on Windows, macOS and Linux. You need:
+
+- **Docker:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) on Windows and macOS. On Linux, [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin is enough, or Docker Desktop.
+- **[Ollama](https://ollama.com/download)**, which makes the embeddings on your machine.
+- **[Node.js](https://nodejs.org/) 26.** With a version manager (nvm, nvs, fnm), switch to 26 first.
+
+Start Docker and Ollama, then run these commands in the repository's root. They are the same in PowerShell, bash and zsh.
 
 1. Get the embedding model:
 
-   ```powershell
+   ```shell
    ollama pull qwen3-embedding:0.6b
    ```
 
 2. Start the database:
 
-   ```powershell
+   ```shell
    docker compose up -d --wait
    ```
 
 3. Install and start the server:
 
-   ```powershell
+   ```shell
    npm ci --prefix node
    npm start --prefix node
    ```
@@ -93,7 +99,7 @@ You need Docker Desktop, [Ollama](https://ollama.com) and Node.js 26. Start Dock
 
 4. In a second terminal, start the admin client:
 
-   ```powershell
+   ```shell
    npm ci --prefix client
    npm start --prefix client
    ```
@@ -102,7 +108,15 @@ You need Docker Desktop, [Ollama](https://ollama.com) and Node.js 26. Start Dock
 
    Instead of the dev server, you can build the client once with `npm run build --prefix client`; the server then serves it at http://localhost:5280.
 
-**Reranking** makes searches better (see [Search quality](#search-quality)) and is off by default, because it needs an Anthropic API key. To use it, put the key in `node/.env`, which is gitignored. This asks for it without showing it:
+**Reranking** makes searches better (see [Search quality](#search-quality)) and is off by default, because it needs an Anthropic API key. To use it, put the key in `node/.env`, which is gitignored, as a line `ANTHROPIC_API_KEY=...`. These ask for the key without showing it, and write the file (replacing it):
+
+On macOS and Linux (bash, zsh):
+
+```shell
+printf 'Anthropic API key: ' && read -rs k && echo && printf 'ANTHROPIC_API_KEY=%s\n' "$k" > node/.env && unset k
+```
+
+On Windows (PowerShell):
 
 ```powershell
 $k = Read-Host "Anthropic API key" -AsSecureString; "ANTHROPIC_API_KEY=$([Net.NetworkCredential]::new('', $k).Password)" | Set-Content -Encoding ascii node/.env
@@ -122,7 +136,7 @@ Two parts: the MCP server gives Claude the tools, and the skill tells it to use 
 
 With the server running:
 
-```powershell
+```shell
 claude mcp add --transport http --scope user ideablade-docs http://localhost:5280/mcp
 ```
 
@@ -146,7 +160,7 @@ This repository is a private plugin marketplace with one plugin, `ideablade-docs
 
 That adds the marketplace and installs the plugin in one step (Claude Code 2.1.275 or later). In two steps, or from a terminal:
 
-```powershell
+```shell
 claude plugin marketplace add Breeze/ideablade-docs
 claude plugin install ideablade-docs@ideablade-docs
 ```
@@ -155,7 +169,7 @@ Then restart Claude Code, or run `/reload-plugins`. The skill loads as `ideablad
 
 **For everyone working on a project.** From the project's root:
 
-```powershell
+```shell
 claude plugin marketplace add Breeze/ideablade-docs --scope project
 claude plugin install ideablade-docs@ideablade-docs --scope project
 ```
