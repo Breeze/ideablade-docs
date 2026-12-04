@@ -16,7 +16,7 @@
         <tr [class.selected]="page.id === selected()">
           <td>
             <button type="button" class="link" (click)="selected.set(page.id)">{{ page.title }}</button>
-            <div class="hint">{{ page.path || 'home' }}</div>
+            <div class="hint">{{ page.isCode ? 'Code' : (page.path || 'home') }}</div>
           </td>
           <td>{{ page.chunks }}</td>
           <td>{{ page.updatedAt | date: 'short' }}</td>

@@ -1,6 +1,7 @@
 // The kinds of source, told apart by the entry URL, and the crawler for each.
 
 import type { Page } from './extract.ts';
+import { crawlCode } from './code.ts';
 import { crawlSite } from './crawl.ts';
 import { crawlGitHub, parseGitHubUrl } from './github.ts';
 
@@ -28,10 +29,16 @@ export function detectKind(url: string): SourceKind {
   return 'site';
 }
 
-export function crawlSource(
-  source: { kind: SourceKind; url: string },
+/** The source's pages, and its code files if it includes its code. */
+export async function crawlSource(
+  source: { kind: SourceKind; url: string; includeCode: boolean },
   onProgress: (pages: number) => void,
   signal?: AbortSignal,
 ): Promise<Page[]> {
-  return source.kind === 'github' ? crawlGitHub(source.url, onProgress, signal) : crawlSite(source.url, onProgress, signal);
+  if (source.kind === 'site') return crawlSite(source.url, onProgress, signal);
+  const pages = await crawlGitHub(source.url, onProgress, signal);
+  if (!source.includeCode) return pages;
+  const files = await crawlCode(source.url, signal);
+  onProgress(pages.length + files.length);
+  return [...pages, ...files];
 }

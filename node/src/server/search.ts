@@ -33,13 +33,13 @@ export type SearchHit = {
 
 export type SearchResult = { hits: SearchHit[]; warning: string | null };
 
-/** Where to search: one source, or all; one section of the paths, or all. */
-export type Scope = { sourceId: number | null; section: string | null };
+/** Where to search: one source, or all; one section of the paths, or all; docs, or code files. */
+export type Scope = { sourceId: number | null; section: string | null; code: boolean };
 
 export async function searchDocs(query: string, scope: Scope, limit: number): Promise<SearchResult> {
   query = query.slice(0, maxQueryLength);
   limit = Math.min(Math.max(Math.trunc(limit) || 1, 1), maxLimit);
-  scope = { sourceId: scope.sourceId ?? null, section: scope.section || null };
+  scope = { sourceId: scope.sourceId ?? null, section: scope.section || null, code: scope.code };
   const warnings: string[] = [];
 
   const [byVector, byKeyword] = await Promise.all([
@@ -96,8 +96,9 @@ async function vectorSearch(query: string, scope: Scope): Promise<number[]> {
   const { rows } = await pool.query(
     `SELECT c.id FROM doc_chunks c JOIN doc_pages p ON p.id = c.page_id
      WHERE c.embedding_model = $1 AND ($3::text IS NULL OR p.section = $3) AND ($4::int IS NULL OR p.source_id = $4)
+       AND p.is_code = $6
      ORDER BY c.embedding <=> $2 LIMIT $5`,
-    [modelId, toSql(vector), scope.section, scope.sourceId, config.candidates],
+    [modelId, toSql(vector), scope.section, scope.sourceId, config.candidates, scope.code],
   );
   return rows.map((r) => r.id as number);
 }
@@ -114,9 +115,9 @@ async function keywordSearch(query: string, scope: Scope): Promise<number[]> {
      )
      SELECT c.id FROM doc_chunks c JOIN doc_pages p ON p.id = c.page_id, q
      WHERE numnode(q.query) > 0 AND c.search @@ q.query AND ($2::text IS NULL OR p.section = $2)
-       AND ($3::int IS NULL OR p.source_id = $3)
+       AND ($3::int IS NULL OR p.source_id = $3) AND p.is_code = $5
      ORDER BY ts_rank(c.search, q.query) DESC, c.id LIMIT $4`,
-    [query, scope.section, scope.sourceId, config.candidates],
+    [query, scope.section, scope.sourceId, config.candidates, scope.code],
   );
   return rows.map((r) => r.id as number);
 }

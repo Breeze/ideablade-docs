@@ -14,7 +14,7 @@
             } @else if (source.lastRun?.status === 'Failed') {
               <span class="status failed">Last run failed</span>
             } @else {
-              {{ source.pages }} pages
+              {{ source.pages }} pages{{ source.files ? ', ' + source.files + ' files' : '' }}
             }
           </span>
         </a>

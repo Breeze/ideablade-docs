@@ -6,6 +6,8 @@ export const config = {
   crawlConcurrency: 4,
   /** A crawl that finds more pages than this fails, rather than storing part of a site. */
   maxPages: 1000,
+  /** Likewise for the code files of a GitHub source that includes its code. */
+  maxCodeFiles: 3000,
 
   /** The database in the PostgreSQL container of compose.yaml (port 5433). */
   databaseUrl: process.env.DATABASE_URL ?? 'postgres://ideablade_docs:ideablade_docs_dev@127.0.0.1:5433/ideablade_docs',

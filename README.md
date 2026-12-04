@@ -1,12 +1,12 @@
 # IdeaBlade docs
 
-Gives AI assistants such as Claude the documentation of IdeaBlade's libraries, so that they can help build applications with them: the [Breeze 3 docs](https://breeze.github.io/breeze-client-v3/), the [IdeaBlade Validation docs](https://github.com/Breeze/ideablade-validation), and any other source an administrator adds. It keeps them in a vector store and offers them through an MCP server with OAuth 2.1. An Angular admin client manages the sources and their ingestion.
+Gives AI assistants such as Claude the documentation of IdeaBlade's libraries, so that they can help build applications with them: the [Breeze 3 docs](https://breeze.github.io/breeze-client-v3/), the [IdeaBlade Validation docs](https://github.com/Breeze/ideablade-validation), and any other source an administrator adds, with the source code of the repositories that ask for it. It keeps them in a vector store and offers them through an MCP server with OAuth 2.1. An Angular admin client manages the sources and their ingestion.
 
 ```
 VitePress site ─┐
-                ├─crawl──> Markdown ──split──> chunks ──Ollama──> PostgreSQL + pgvector
-GitHub Markdown ┘                                                        │
-Claude Code ──OAuth 2.1──> /mcp   search_docs, read_page, list_pages ────┤── hybrid search ── Claude Haiku reranks
+GitHub Markdown ┼─crawl──> Markdown, code ──split──> chunks ──Ollama──> PostgreSQL + pgvector
+GitHub code    ─┘                                                              │
+Claude Code ──OAuth 2.1──> /mcp   search_docs, search_code, read_page, list_pages ┤── hybrid search ── Claude Haiku reranks
 Admin client ──OAuth 2.1──> /api  sources, ingestion, pages, search, users
 ```
 
@@ -82,11 +82,12 @@ Claude on the web and the custom connectors in Claude Desktop connect from Anthr
 
 | Tool | What it does |
 |---|---|
-| `search_docs` | Finds passages for a question or an API name, in every source or in one. Each passage says its source. |
-| `read_page` | Returns a page as Markdown, or one section of it, in parts if it's long. A section is named by the anchor in a search result's URL (`api/classes/EntityManager#savechanges`) or by its heading (`saveChanges()`). Needs the source when the path is in more than one, such as `home`. |
-| `list_pages` | Lists the pages and their paths, by source. |
+| `search_docs` | Finds passages for a question or an API name, in every source or in one. Each passage says its source. Docs only, never code. |
+| `search_code` | Finds passages of the code, in the sources that include it, each with its file and lines (`client/src/main.ts#L10-L40`). |
+| `read_page` | Returns a page as Markdown, or one section of it, in parts if it's long. A section is named by the anchor in a search result's URL (`api/classes/EntityManager#savechanges`) or by its heading (`saveChanges()`). For a code file, the whole file or some lines (`L10-L40`). Needs the source when the path is in more than one, such as `home`. |
+| `list_pages` | Lists the pages and their paths, by source; with `files`, the code files. |
 
-When a client connects, the server's instructions list the sources, each with its description.
+When a client connects, the server's instructions list the sources, each with its description, and say which include their code. The docs come first: `search_code` is for what they don't answer, so a search for a feature finds the guide before the code.
 
 ## Sources
 
@@ -101,7 +102,8 @@ The URL decides how a source is read:
 
 - **The name is what assistants pass** as `source`, so keep it short and recognizable (`Breeze 3`). Names are unique without regard to case.
 - **The description is what assistants are told** about the source when they connect: what the library is, and what to keep in mind (Breeze 3's says that it differs from Breeze 2.x).
-- **A page that nothing links to isn't found.** Neither kind reads a sitemap or lists a repository.
+- **A page that nothing links to isn't found.** Neither kind reads a sitemap or lists a repository, for the docs.
+- **A GitHub source can include its code** (**Include the code** in its settings). Each run then also downloads the repository's archive once and reads every code file in the starting file's folder or below: TypeScript, JavaScript, C#, project files, HTML, CSS, JSON, SQL and scripts. Generated and vendored files are left out (`node_modules`, `dist`, `bin`, `obj`, `Migrations`, `wwwroot`, lock files, `.d.ts`, `*.Designer.cs`, minified files), and so are files over 200 KB. Code is split along the language's classes and functions, 1,500 characters at a time, and each chunk links to its lines on GitHub. Submodules aren't in GitHub's archives, so a repository that includes another (the TempHire clients include the server) gets only its own code. temphire.server's 106 files made 634 chunks, embedded in 3 minutes.
 - **A branch with a slash in its name won't do** in a GitHub URL: the branch is one segment of the path.
 - **Deleting a source** removes its pages and run history. A source with a queued or running run can't be deleted.
 - **Changing the URL** takes effect at the next run. If most pages then look gone, the removal guard below asks for approval.

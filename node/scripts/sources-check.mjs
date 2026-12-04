@@ -63,6 +63,8 @@ for (const [why, input] of [
   ['a GitHub file that is not Markdown', { ...validation, name: 'x', url: 'https://github.com/Breeze/ideablade-validation/blob/main/js/package.json' }],
   ['a user name in the URL', { ...validation, name: 'x', url: 'https://me@example.com/' }],
   ['a schedule of 0 hours', { ...validation, name: 'x', updateEveryHours: 0 }],
+  ['code for a site', { ...validation, name: 'x', url: 'https://example.com/docs/', includeCode: true }],
+  ['includeCode that is not a boolean', { ...validation, name: 'x', includeCode: 'yes' }],
 ]) {
   const result = await call('POST', '/sources', input);
   check(`a source is refused with ${why}`, result.status === 400 && typeof result.body?.detail === 'string', JSON.stringify(result));
@@ -90,7 +92,7 @@ const done = await waitFor(source.id, update.body.id);
 check('the GitHub source is ingested', done.status === 'Succeeded' && done.pagesCrawled >= 5, JSON.stringify(done));
 source = (await call('GET', `/sources/${source.id}`)).body;
 const pages = (await call('GET', `/sources/${source.id}/pages`)).body;
-check('its pages are listed under it', pages.length === source.pages && pages.some(p => p.path === '') && source.chunks > 0,
+check('its pages are listed under it', pages.filter(p => !p.isCode).length === source.pages && pages.some(p => p.path === '') && source.chunks > 0,
   `${pages.length} ${source.pages}`);
 check('its pages link to GitHub', pages.every(p => p.url.startsWith('https://github.com/Breeze/ideablade-validation/blob/main/')));
 
@@ -108,7 +110,7 @@ for (const [question, expected] of [
 
 // The schedule, per source, counted from its last update: with an hourly schedule, Breeze 3 is
 // updated within the next poll if its last update is older than an hour, and not otherwise.
-const breezeInput = ({ name, url, description }) => ({ name, url, description });
+const breezeInput = ({ name, url, description, includeCode }) => ({ name, url, description, includeCode });
 const before = (await call('GET', `/sources/${breeze.id}/runs`)).body;
 const lastUpdate = before.find(r => r.kind !== 'Check');
 const due = !lastUpdate || Date.now() - Date.parse(lastUpdate.createdAt) >= 3_600_000;
@@ -132,7 +134,7 @@ const init = await callMcp(user.access_token, 'initialize', {
 });
 const instructions = init.body.result?.instructions ?? '';
 check('the instructions name both sources with their descriptions',
-  instructions.includes(`- Breeze 3: ${breeze.description}`) && instructions.includes(`- ${validation.name}: `), instructions);
+  instructions.includes(`- Breeze 3: ${breeze.description}`) && /^- IdeaBlade Validation( \(with its code\))?: /m.test(instructions), instructions);
 
 const inOne = textOf(await tool('search_docs', { query: 'date arithmetic in expressions', source: 'ideablade validation', limit: 4 }));
 const sourceLines = [...inOne.matchAll(/^Source: (.+)$/gm)].map(m => m[1]);
@@ -154,6 +156,35 @@ const listed = textOf(await tool('list_pages', {}));
 check('list_pages groups the pages by source', listed.includes('## Breeze 3\n') && listed.includes(`## ${validation.name}\n`), listed.slice(0, 200));
 const listedOne = textOf(await tool('list_pages', { source: validation.name, section: 'docs' }));
 check('list_pages takes a source and a section', listedOne.includes('- docs/metadata: ') && !listedOne.includes('Breeze 3'), listedOne);
+
+// Code, in a source that includes its code (the store's first, if any)
+const withCode = (await call('GET', '/sources')).body.find(s => s.includeCode && s.files > 0);
+if (!withCode) console.log('skip the code checks: no source includes its code');
+else {
+  const files = (await call('GET', `/sources/${withCode.id}/pages`)).body.filter(p => p.isCode);
+  check('a source with code lists its code files', files.length === withCode.files && files.every(p => /\.[a-z0-9]+$/i.test(p.path)),
+    `${files.length} ${withCode.files}`);
+  const docsOnly = textOf(await tool('search_docs', { query: 'Program startup services configuration', limit: 10 }));
+  const codeOnly = textOf(await tool('search_code', { query: 'Program startup services configuration', source: withCode.name, limit: 5 }));
+  check('search_docs leaves code out', !docsOnly.includes('```csharp') && ![...docsOnly.matchAll(/^Path: (.+)$/gm)].some(m => files.some(f => f.path === m[1])),
+    docsOnly.slice(0, 300));
+  const hit = /^Path: (.+)#(L\d+(?:-L\d+)?)$/m.exec(codeOnly);
+  check('search_code finds code with its lines', !!hit && /^URL: https:\/\/github\.com\/\S+#L\d+/m.test(codeOnly) && codeOnly.includes('```'),
+    codeOnly.slice(0, 300));
+  if (hit) {
+    const lines = textOf(await tool('read_page', { path: `${hit[1]}#${hit[2]}`, source: withCode.name }));
+    check('read_page returns the lines of a code file', /^(lines? \d+( to \d+)?) of \d+$/m.test(lines) && lines.includes(`#${hit[2]}\n`),
+      lines.slice(0, 300));
+    const wrong = await tool('read_page', { path: hit[1], source: withCode.name, section: 'savechanges' });
+    check('a code file has only line sections', wrong?.isError && textOf(wrong).includes('L10-L40'), textOf(wrong));
+  }
+  const noCode = await tool('search_code', { query: 'x', source: 'Breeze 3' });
+  check('search_code refuses a source without code', noCode?.isError && textOf(noCode).includes("doesn't include its code"), textOf(noCode));
+  const listedFiles = textOf(await tool('list_pages', { source: withCode.name, files: true }));
+  check('list_pages lists the code files', listedFiles.includes(`- ${files[0].path}\n`), listedFiles.slice(0, 200));
+  check('the instructions mark the source with its code', instructions.includes(`- ${withCode.name} (with its code)`)
+    && instructions.includes('search_code'));
+}
 
 console.log(failures === 0 ? '\nEverything passed.' : `\n${failures} check(s) failed.`);
 process.exitCode = failures === 0 ? 0 : 1;

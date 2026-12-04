@@ -9,7 +9,7 @@
 }
 
 @if (!id() || source()) {
-  <form (submit)="$event.preventDefault(); save(name.value, url.value, description.value)">
+  <form (submit)="$event.preventDefault(); save(name.value, url.value, description.value, code.checked)">
     <label>
       Name
       <input #name type="text" maxlength="100" required [value]="source()?.name ?? ''" />
@@ -28,6 +28,16 @@
       @if (source(); as source) {
         Read as: {{ kindLabels[source.kind] }}.
       }
+    </p>
+
+    <label class="inline">
+      <input #code type="checkbox" [checked]="source()?.includeCode ?? false" />
+      Include the code
+    </label>
+    <p class="hint">
+      GitHub sources only. Every code file in the starting file's folder or below is read too, from the
+      repository's archive, and assistants search it with search_code. Generated and vendored folders
+      (node_modules, dist, bin, obj, Migrations) are left out.
     </p>
 
     <label>

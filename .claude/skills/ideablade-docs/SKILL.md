@@ -44,9 +44,14 @@ Look up every new question this way, follow-ups in the same conversation include
 
 For how a library is used in an application, the docs come first too: search for the feature
 without a `source`. The guides have examples; the sample apps' sources (TempHire) describe the
-apps; the libraries' docs have "In TempHire" notes that link the files doing each thing. Then read
-the files the docs point at: in a local clone if there is one, otherwise at the linked URL. Read
-further into the code only for what the docs don't cover, and say which parts come from the code.
+apps; the libraries' docs have "In TempHire" notes that link the files doing each thing.
+
+Then the code. The server's instructions mark the sources that include their code ("with its
+code"): search it with `mcp__ideablade-docs__search_code`, and read a file the docs or a search
+point at with `read_page` (the path from the result, with its lines, such as
+`client/src/main.ts#L10-L40`). For a source without its code, read the linked files in a local
+clone if there is one, otherwise at the linked URL. Read further into the code only for what the
+docs don't cover, and say which parts come from the code.
 
 If the docs don't answer something, say so. Then look in the installed package's types
 (`node_modules/breeze-client`, `node_modules/ideablade-validation`), and say which parts come from

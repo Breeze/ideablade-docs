@@ -11,6 +11,8 @@ export type Source = {
   kind: SourceKind;
   description: string | null;
   updateEveryHours: number | null;
+  /** A GitHub source's repository code is read too, from the entry file's folder down. */
+  includeCode: boolean;
 };
 
 export class SourceError extends Error {}
@@ -20,7 +22,8 @@ const maxDescriptionLength = 2000;
 const maxUrlLength = 2000;
 export const maxHours = 24 * 30;
 
-const columns = `id, name, url, kind, description, update_every_hours AS "updateEveryHours"`;
+const columns = `id, name, url, kind, description, update_every_hours AS "updateEveryHours",
+  include_code AS "includeCode"`;
 
 export async function listSources(): Promise<Source[]> {
   return (await pool.query(`SELECT ${columns} FROM sources ORDER BY lower(name)`)).rows;
@@ -36,7 +39,7 @@ export async function findSource(name: string): Promise<Source | undefined> {
   return (await pool.query(`SELECT ${columns} FROM sources WHERE lower(name) = lower($1)`, [name.trim()])).rows[0];
 }
 
-type Input = { name?: unknown; url?: unknown; description?: unknown; updateEveryHours?: unknown };
+type Input = { name?: unknown; url?: unknown; description?: unknown; updateEveryHours?: unknown; includeCode?: unknown };
 
 /** Checks what an admin entered, and works out the kind from the URL. */
 function check(input: Input) {
@@ -58,7 +61,10 @@ function check(input: Input) {
   const hours = input.updateEveryHours ?? null;
   if (hours !== null && !(Number.isInteger(hours) && (hours as number) >= 1 && (hours as number) <= maxHours))
     throw new SourceError(`The interval must be from 1 to ${maxHours} hours.`);
-  return { name, url, kind, description, hours: hours as number | null };
+  const includeCode = input.includeCode ?? false;
+  if (typeof includeCode !== 'boolean') throw new SourceError('includeCode must be true or false.');
+  if (includeCode && kind !== 'github') throw new SourceError('Only a source on GitHub can include its code.');
+  return { name, url, kind, description, hours: hours as number | null, includeCode };
 }
 
 async function saving<T>(action: () => Promise<T>): Promise<T> {
@@ -71,25 +77,26 @@ async function saving<T>(action: () => Promise<T>): Promise<T> {
 }
 
 export async function createSource(input: Input): Promise<Source> {
-  const { name, url, kind, description, hours } = check(input);
+  const { name, url, kind, description, hours, includeCode } = check(input);
   return saving(async () => {
     const { rows } = await pool.query(
-      `INSERT INTO sources (name, url, kind, description, update_every_hours) VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO sources (name, url, kind, description, update_every_hours, include_code) VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING ${columns}`,
-      [name, url, kind, description, hours],
+      [name, url, kind, description, hours, includeCode],
     );
     return rows[0] as Source;
   });
 }
 
-/** Undefined if there is no such source. A new URL takes effect at the next run. */
+/** Undefined if there is no such source. A new URL, or including the code or not, takes effect at the next run. */
 export async function updateSource(id: number, input: Input): Promise<Source | undefined> {
-  const { name, url, kind, description, hours } = check(input);
+  const { name, url, kind, description, hours, includeCode } = check(input);
   return saving(async () => {
     const { rows } = await pool.query(
-      `UPDATE sources SET name = $2, url = $3, kind = $4, description = $5, update_every_hours = $6 WHERE id = $1
+      `UPDATE sources SET name = $2, url = $3, kind = $4, description = $5, update_every_hours = $6, include_code = $7
+       WHERE id = $1
        RETURNING ${columns}`,
-      [id, name, url, kind, description, hours],
+      [id, name, url, kind, description, hours, includeCode],
     );
     return rows[0] as Source | undefined;
   });

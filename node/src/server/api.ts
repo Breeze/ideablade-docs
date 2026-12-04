@@ -87,9 +87,10 @@ export function adminApi(provider: Provider): express.Router {
     const source = await getSource(Number(request.params.id));
     if (!source) return void response.status(404).end();
     const { rows } = await pool.query(
-      `SELECT p.id, p.path, p.url, p.title, p.section, p.updated_at AS "updatedAt", count(c.id)::int AS chunks
+      `SELECT p.id, p.path, p.url, p.title, p.section, p.is_code AS "isCode", p.updated_at AS "updatedAt",
+         count(c.id)::int AS chunks
        FROM doc_pages p LEFT JOIN doc_chunks c ON c.page_id = p.id WHERE p.source_id = $1
-       GROUP BY p.id ORDER BY p.path`,
+       GROUP BY p.id ORDER BY p.is_code, p.path`,
       [source.id],
     );
     response.json(rows);
@@ -109,13 +110,14 @@ export function adminApi(provider: Provider): express.Router {
     response.json(rows[0]);
   });
 
-  // The same search as the MCP tool's, to see what an assistant would get: in every source, or in one.
+  // The same search as the MCP tool's (search_code's with code=true), to see what an assistant would get: in every source, or in one.
   api.get('/search', async (request, response) => {
     const q = typeof request.query.q === 'string' ? request.query.q : '';
     const section = typeof request.query.section === 'string' ? request.query.section : null;
     const sourceId = typeof request.query.source === 'string' && request.query.source ? Number(request.query.source) : null;
     if (sourceId !== null && !Number.isInteger(sourceId)) return badRequest(response, 'Unknown source.');
-    response.json(q.trim() ? await searchDocs(q, { sourceId, section }, 10) : { hits: [], warning: null });
+    const code = request.query.code === 'true';
+    response.json(q.trim() ? await searchDocs(q, { sourceId, section, code }, 10) : { hits: [], warning: null });
   });
 
   api.get('/sources/:id/runs', async (request, response) => {
@@ -178,6 +180,8 @@ export function adminApi(provider: Provider): express.Router {
 
 type Facts = {
   pages: number;
+  /** Code files. */
+  files: number;
   chunks: number;
   outdatedChunks: number;
   updatedAt: Date | null;
@@ -189,7 +193,8 @@ type Facts = {
 async function sourceFacts(sourceId: number | null): Promise<Map<number, Facts>> {
   const { rows } = await pool.query(
     `SELECT s.id,
-       (SELECT count(*)::int FROM doc_pages p WHERE p.source_id = s.id) AS pages,
+       (SELECT count(*)::int FROM doc_pages p WHERE p.source_id = s.id AND NOT p.is_code) AS pages,
+       (SELECT count(*)::int FROM doc_pages p WHERE p.source_id = s.id AND p.is_code) AS files,
        (SELECT count(*)::int FROM doc_chunks c JOIN doc_pages p ON p.id = c.page_id WHERE p.source_id = s.id) AS chunks,
        (SELECT count(*)::int FROM doc_chunks c JOIN doc_pages p ON p.id = c.page_id
           WHERE p.source_id = s.id AND c.embedding_model <> $2) AS "outdatedChunks",
@@ -208,5 +213,5 @@ async function sourceFacts(sourceId: number | null): Promise<Map<number, Facts>>
 
 const withFacts = (source: Source, facts: Map<number, Facts>) => ({
   ...source,
-  ...(facts.get(source.id) ?? { pages: 0, chunks: 0, outdatedChunks: 0, updatedAt: null, activeRun: null, lastRun: null }),
+  ...(facts.get(source.id) ?? { pages: 0, files: 0, chunks: 0, outdatedChunks: 0, updatedAt: null, activeRun: null, lastRun: null }),
 });

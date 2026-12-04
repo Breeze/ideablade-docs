@@ -152,6 +152,13 @@ const migrations: string[] = [
 
   DROP TABLE ingestion_settings;
   `,
+
+  // 3: a GitHub source can include its repository's code. A code file is a page whose markdown is
+  // the file as it is; search_docs leaves code out, and search_code searches only code.
+  `
+  ALTER TABLE sources ADD COLUMN include_code boolean NOT NULL DEFAULT false;
+  ALTER TABLE doc_pages ADD COLUMN is_code boolean NOT NULL DEFAULT false;
+  `,
 ];
 
 export async function migrate(): Promise<void> {

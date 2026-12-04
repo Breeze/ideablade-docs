@@ -28,12 +28,16 @@ export interface SourceInput {
   description: string | null;
   /** Hours between automatic updates; null for none. */
   updateEveryHours: number | null;
+  /** A GitHub source's repository code is read too. */
+  includeCode: boolean;
 }
 
 export interface Source extends SourceInput {
   id: number;
   kind: SourceKind;
   pages: number;
+  /** Code files. */
+  files: number;
   chunks: number;
   outdatedChunks: number;
   updatedAt: string | null;
@@ -72,6 +76,7 @@ export interface PageSummary {
   url: string;
   title: string;
   section: string;
+  isCode: boolean;
   updatedAt: string;
   chunks: number;
 }
@@ -168,9 +173,10 @@ export const kindLabels: Record<SourceKind, string> = {
 };
 
 /** The fields an admin edits, from a source. */
-export const sourceInput = ({ name, url, description, updateEveryHours }: SourceInput): SourceInput => ({
+export const sourceInput = ({ name, url, description, updateEveryHours, includeCode }: SourceInput): SourceInput => ({
   name,
   url,
   description,
   updateEveryHours,
+  includeCode,
 });

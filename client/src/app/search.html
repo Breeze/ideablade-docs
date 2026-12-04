@@ -1,9 +1,13 @@
 @if (!id()) {
   <h1>Search all sources</h1>
 }
-<p class="hint">What an assistant gets from the search_docs tool{{ id() ? ' when it names this source' : '' }}.</p>
+<p class="hint">What an assistant gets from the {{ code() ? 'search_code' : 'search_docs' }} tool{{ id() ? ' when it names this source' : '' }}.</p>
 <form class="actions" (submit)="$event.preventDefault(); search(query.value)">
   <input #query type="search" aria-label="Question" placeholder="How do I save changes?" required />
+  <select #kind aria-label="What to search" (change)="code.set(kind.value === 'code'); section.set('')">
+    <option value="docs">Docs</option>
+    <option value="code">Code</option>
+  </select>
   @if (sections().length > 1) {
     <select #choice aria-label="Section" (change)="section.set(choice.value)">
       <option value="">All sections</option>
@@ -25,7 +29,7 @@
   }
   @for (hit of result.hits; track $index) {
     <article>
-      <h2><a [href]="hit.url" target="_blank" rel="noreferrer">{{ hit.headingPath }}</a></h2>
+      <h2><a [href]="hit.url" target="_blank" rel="noreferrer">{{ hit.headingPath }}{{ code() ? ' ' + hit.url.slice(hit.url.lastIndexOf('#')) : '' }}</a></h2>
       <p class="hint">
         @if (!id()) {
           {{ hit.source }} ·

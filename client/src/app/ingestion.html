@@ -5,6 +5,9 @@
 @if (source(); as source) {
   <dl class="facts">
     <div><dt>Pages</dt><dd>{{ source.pages | number }}</dd></div>
+    @if (source.includeCode || source.files) {
+      <div><dt>Code files</dt><dd>{{ source.files | number }}</dd></div>
+    }
     <div><dt>Chunks</dt><dd>{{ source.chunks | number }}</dd></div>
     <div>
       <dt>Content last changed</dt>

@@ -17,6 +17,8 @@ export type Page = {
   section: string;
   markdown: string;
   sections: Section[];
+  /** A source code file: markdown is its text as it is, and it has no sections. */
+  isCode?: boolean;
 };
 
 type Element = ReturnType<typeof parseHTML>['document']['body'];

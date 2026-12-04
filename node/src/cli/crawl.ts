@@ -8,7 +8,7 @@ import { args } from './args.ts';
 
 const url = args(['url']).options.url ?? config.siteUrl.href;
 const started = performance.now();
-const pages = await crawlSource({ kind: detectKind(url), url }, (count) => console.log(`${count} pages`));
+const pages = await crawlSource({ kind: detectKind(url), url, includeCode: false }, (count) => console.log(`${count} pages`));
 await savePages(pages);
 console.log(`Stored ${pages.length} pages in ${((performance.now() - started) / 1000).toFixed(1)} s. Now run: npm run index`);
 await pool.end();

@@ -6,6 +6,7 @@
 // all sources, in the order they were queued. The cancellation of a running run lives in this
 // process: run one instance of the server.
 
+import { codeChunker } from '../chunkers/code.ts';
 import { chunkText } from '../chunkers/types.ts';
 import { pool, toSql } from '../db.ts';
 import { hash, type Page } from '../site/extract.ts';
@@ -218,7 +219,7 @@ class IngestionService {
 export const ingestion = new IngestionService();
 
 async function runPipeline(source: Source, run: Run, signal: AbortSignal): Promise<void> {
-  const chunker = settings.chunker;
+  const chunkerOf = (page: Page) => (page.isCode ? codeChunker : settings.chunker);
   const report = (stage: string) => {
     run.stage = stage;
     return saveRun(run);
@@ -242,7 +243,7 @@ async function runPipeline(source: Source, run: Run, signal: AbortSignal): Promi
     if (signal.aborted) throw error;
     throw new CrawlError((error as Error).message, { cause: error });
   }
-  const contentHash = (page: Page) => hash(`${pipelineVersion}\n${chunker.name}\n${page.markdown}`);
+  const contentHash = (page: Page) => hash(`${pipelineVersion}\n${chunkerOf(page).name}\n${page.markdown}`);
 
   await report('Comparing with the store');
   const { rows: storedRows } = await pool.query(
@@ -279,7 +280,7 @@ async function runPipeline(source: Source, run: Run, signal: AbortSignal): Promi
     );
 
   const pages = [];
-  for (const page of [...added, ...changed]) pages.push({ page, chunks: await chunker.split(page) });
+  for (const page of [...added, ...changed]) pages.push({ page, chunks: await chunkerOf(page).split(page) });
 
   // Embed each distinct text once, and only if the store doesn't have its vector already.
   const texts = new Map<string, string>();
@@ -314,9 +315,9 @@ async function runPipeline(source: Source, run: Run, signal: AbortSignal): Promi
     await client.query('DELETE FROM doc_pages WHERE id = ANY($1)', [replaced]);
     for (const { page, chunks } of pages) {
       const { rows } = await client.query(
-        `INSERT INTO doc_pages (source_id, path, url, title, section, markdown, content_hash, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now()) RETURNING id`,
-        [source.id, page.path, page.url, page.title, page.section, page.markdown, contentHash(page)],
+        `INSERT INTO doc_pages (source_id, path, url, title, section, markdown, content_hash, is_code, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now()) RETURNING id`,
+        [source.id, page.path, page.url, page.title, page.section, page.markdown, contentHash(page), page.isCode === true],
       );
       const hashes = chunks.map((c) => hash(chunkText(c)));
       await client.query(

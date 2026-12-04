@@ -24,23 +24,24 @@ export class SourceForm {
   protected readonly error = signal<string | null>(null);
   protected readonly done = signal<string | null>(null);
 
-  protected async save(name: string, url: string, description: string) {
+  protected async save(name: string, url: string, description: string, includeCode: boolean) {
     const existing = this.source();
-    const fields = { name, url, description: description.trim() || null };
+    const fields = { name, url, description: description.trim() || null, includeCode };
     const saved = await this.act(async () =>
       existing
         ? this.api.updateSource(existing.id, { ...sourceInput(existing), ...fields })
         : this.api.createSource({ ...fields, updateEveryHours: null }),
     );
     if (!saved) return;
-    if (existing) this.done.set('Saved. A new URL is read at the next run.');
+    if (existing) this.done.set('Saved. A new URL, or the change to the code, takes effect at the next run.');
     else await this.router.navigate(['/sources', saved.id, 'ingestion']);
   }
 
   protected async remove() {
     const source = this.source();
     if (!source) return;
-    const question = `Delete ${source.name} with its ${source.pages} pages and its run history? This can't be undone.`;
+    const files = source.files ? ` and ${source.files} code files` : '';
+    const question = `Delete ${source.name} with its ${source.pages} pages${files} and its run history? This can't be undone.`;
     if (!confirm(question)) return;
     if ((await this.act(() => this.api.deleteSource(source.id))) !== undefined) await this.router.navigate(['/']);
   }
