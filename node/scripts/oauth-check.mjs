@@ -75,7 +75,7 @@ check('the callback has iss and state', tokens.callback?.searchParams.get('iss')
   && tokens.callback?.searchParams.get('state') === 'test-state', tokens.callback);
 const tools = await callMcp(tokens.access_token, 'tools/list');
 check('the MCP tools are listed',
-  tools.body.result?.tools.map(t => t.name).sort().join() === 'list_pages,read_page,search_docs', JSON.stringify(tools.body));
+  tools.body.result?.tools.map(t => t.name).sort().join() === 'list_pages,read_page,search_code,search_docs', JSON.stringify(tools.body));
 const callTool = async (name, args) =>
   (await callMcp(tokens.access_token, 'tools/call', { name, arguments: args })).body.result;
 const textOf = result => result?.content?.[0]?.text ?? JSON.stringify(result);
