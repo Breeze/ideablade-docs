@@ -112,7 +112,7 @@ The OAuth server's keys are made at the first start and kept in the database (`s
 The admin client and MCP clients see the same API. Underneath:
 
 - **Sign-in and consent** are pages at `/interaction/<id>`, oidc-provider's flow, instead of `/account/login` and a consent page at `/connect/authorize`. [scripts/oauth-check.mjs](scripts/oauth-check.mjs) is the .NET check, adapted to that flow.
-- **Refresh tokens** are issued to every client, whether or not it asks for `offline_access`. oidc-provider drops that scope from requests without `prompt=consent`, an OpenID Connect rule, and no client here sends it.
+- **Refresh tokens** are issued to every client, whether or not it asks for `offline_access`. oidc-provider drops that scope from requests without `prompt=consent`, an OpenID Connect rule, and the admin client doesn't send that prompt. Claude Code does, and its consent grants `offline_access` too.
 - **Client ID Metadata Documents** use oidc-provider's own support, which is experimental (draft 03). A document whose redirect URIs are all on loopback counts as a native app, so any port works, as on the .NET server.
 - **Access tokens are opaque** and stored, so revoking one, changing a password or deleting a user ends them at once.
 - **Expired tokens and sessions are deleted** every hour.

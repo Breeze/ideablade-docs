@@ -118,8 +118,8 @@ export async function createProvider(): Promise<Provider> {
     /**
      * Every client here may use refresh tokens, and gets one. oidc-provider would require
      * offline_access, but it drops that scope from any request without prompt=consent (an OpenID
-     * Connect rule it applies to plain OAuth too), and neither the admin client nor Claude Code
-     * sends that prompt.
+     * Connect rule it applies to plain OAuth too), and the admin client doesn't send that prompt.
+     * (Claude Code does; see the consent route in interactions.ts.)
      */
     async issueRefreshToken(_ctx, client) {
       return client.grantTypeAllowed('refresh_token');

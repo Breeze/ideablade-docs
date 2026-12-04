@@ -128,11 +128,15 @@ const reused = await post('/connect/token', tokens.exchange);
 check('a code works only once', reused.status === 400, reused.status);
 check('reusing a code revokes its tokens', (await callMcp(refreshed.access_token, 'tools/list')).response.status === 401);
 
-// Claude Code's own metadata document. It lists loopback addresses without a port.
+// Claude Code's own metadata document. It lists loopback addresses without a port. Its request is
+// the one Claude Code sends: prompt=consent keeps offline_access in it, which consent must grant.
 for (const host of ['localhost', '127.0.0.1']) {
-  const result = await getTokens({ ...base, client_id: claudeCode, redirect_uri: `http://${host}:51234/callback` });
-  check(`Claude Code's metadata document works, on any ${host} port`,
-    !!result.access_token && (await callMcp(result.access_token, 'tools/list')).response.ok, JSON.stringify(result));
+  const result = await getTokens({
+    ...base, client_id: claudeCode, redirect_uri: `http://${host}:51234/callback`, prompt: 'consent',
+  });
+  check(`Claude Code's request works, on any ${host} port`,
+    !!result.access_token && !!result.refresh_token && (await callMcp(result.access_token, 'tools/list')).response.ok,
+    JSON.stringify(result));
 }
 
 // The admin client

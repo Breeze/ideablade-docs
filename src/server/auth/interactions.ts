@@ -137,8 +137,12 @@ export function interactionRoutes(provider: Provider): express.Router {
 
       const clientId = String(params.client_id);
       const grant = new provider.Grant({ accountId: session.accountId, clientId });
-      const missing = prompt.details as { missingResourceScopes?: Record<string, string[]> };
-      // Refresh tokens don't depend on the grant's scopes (see issueRefreshToken). The resource was checked when the request came in; the scope is the one its kind of client gets.
+      const missing = prompt.details as { missingOIDCScope?: string[]; missingResourceScopes?: Record<string, string[]> };
+      // offline_access reaches here only with prompt=consent, which Claude Code sends (oidc-provider
+      // drops it otherwise). Left out of the grant, it would bring back this consent page after Allow.
+      // Nothing else is granted: openid would mean ID tokens, which this server doesn't issue.
+      if (missing.missingOIDCScope?.includes('offline_access')) grant.addOIDCScope('offline_access');
+      // The resource was checked when the request came in; the scope is the one its kind of client gets.
       const resources = Object.keys(missing.missingResourceScopes ?? {});
       for (const resource of resources.length ? resources : [clientId === adminClientId ? settings.apiResource : settings.mcpResource])
         grant.addResourceScope(resource, scopeFor(clientId));
