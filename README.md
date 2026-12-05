@@ -183,6 +183,7 @@ The server's first lines then say `Reranker: claude-haiku`. The container needs 
 
 **Other notes.**
 
+- **A watchdog restarts a hung Ollama runner** (see [Ingestion](#ingestion)). Every 30 seconds [docker/ollama-watchdog.mjs](docker/ollama-watchdog.mjs) asks a loaded model for a one-word embedding. It ends the runner when two of these in a row get no answer within 90 seconds, or when the model has been unloading for over a minute, and logs a line starting `Ollama watchdog:`. It never loads a model or keeps one loaded. With `OLLAMA_URL` set, the container has no Ollama of its own and no watchdog.
 - **Data** is in the volume `ideablade-docs-app_data`: the database, and a database password made on the first start. PostgreSQL and Ollama listen only inside the container; only port 5280 is published, on 127.0.0.1.
 - **Another port:** set `APP_PORT=8080` and `PUBLIC_URL=http://localhost:8080` together. Tokens are tied to `PUBLIC_URL`, so it must be the address clients use. Behind a reverse proxy with HTTPS, set `PUBLIC_URL` to the public `https://` address and `TRUST_PROXY` (see [Settings](#settings)).
 - **Logs and stopping:** `docker compose -f compose.app.yaml logs -f` shows the server's lines. `docker compose -f compose.app.yaml down` stops it and keeps the data; add `-v` to delete the data. The development database of `compose.yaml` is a separate project, so both can run at once.
@@ -286,6 +287,7 @@ Each source's **Ingestion** tab starts and cancels its runs, shows their progres
 - **A run changes everything or nothing.** Pages are read and embedded first, then stored in one transaction. If a page can't be read (other than a 404), or embedding fails, the store stays as it was.
 - **Many missing pages need approval.** An update or rebuild that would remove more than 20% of a source's pages stops, because a half-published site looks the same as one with deleted pages. If they really are gone, click **Remove the pages** on the failed run.
 - **Embedding takes time:** the first update took about 6 minutes for Breeze 3 (1,347 passages) and a minute for IdeaBlade Validation (198), on a laptop with a GTX 1650.
+- **Ollama can hang.** Its model runner sometimes stops answering, with a CPU core busy and the GPU idle, and `ollama ps` shows the model as `Stopping...` for good ([ollama/ollama#17428](https://github.com/ollama/ollama/issues/17428), open in Ollama 0.40.21). A batch of passages that gets no answer within 5 minutes is retried, up to 4 times, and then the run fails. Ending the runner fixes it: Ollama starts a new one, and the retry goes through. On Windows, end `llama-server.exe` in Task Manager, or restart Ollama; the [Docker image](#run-it-in-docker) does it by itself.
 
 ## Search
 

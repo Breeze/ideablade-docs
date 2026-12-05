@@ -60,6 +60,7 @@ COPY node/package.json node/sources.json ./
 COPY node/src ./src
 COPY --from=client /src/node/wwwroot ./wwwroot
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ideablade-docs
+COPY docker/ollama-watchdog.mjs /usr/local/lib/ideablade-docs/
 
 ENV NODE_ENV=production \
     PUBLIC_URL=http://localhost:5280 \
