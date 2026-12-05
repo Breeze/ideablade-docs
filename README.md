@@ -209,9 +209,7 @@ Claude on the web and the custom connectors in Claude Desktop connect from Anthr
 
 Without the skill, Claude has the tools but often answers from memory instead. The [ideablade-docs skill](skills/ideablade-docs/SKILL.md) tells it to look up anything about Breeze (the client and the .NET server), IdeaBlade Validation and the TempHire sample apps first, how to search and read efficiently, and what to do when the server isn't running.
 
-This repository is a private plugin marketplace with one plugin, `ideablade-docs`, that holds the skill.
-
-**Access first.** The repository is private, so Claude Code clones it with your own git credentials. If `git clone https://github.com/Breeze/ideablade-docs.git` works in your terminal (Git Credential Manager, or `gh auth login` followed by `gh auth setup-git`), the install works too. Background updates at startup can't ask for credentials; for those, set `GITHUB_TOKEN` (or `GH_TOKEN`) in your environment to a token that can read the repository.
+This repository is also a plugin marketplace with one plugin, `ideablade-docs`, that holds the skill.
 
 **For yourself, in every project.** In Claude Code:
 
@@ -235,7 +233,7 @@ claude plugin marketplace add Breeze/ideablade-docs --scope project
 claude plugin install ideablade-docs@ideablade-docs --scope project
 ```
 
-That writes `extraKnownMarketplaces` and `enabledPlugins` to the project's `.claude/settings.json`. Commit it: everyone who opens the project and trusts the folder is offered the plugin. They still need read access to this repository, and the MCP server added as above.
+That writes `extraKnownMarketplaces` and `enabledPlugins` to the project's `.claude/settings.json`. Commit it: everyone who opens the project and trusts the folder is offered the plugin. They still need the MCP server added as above.
 
 **Updating.** The plugin follows this repository's `main`. `claude plugin marketplace update ideablade-docs` fetches the newest commit, and `claude plugin update ideablade-docs@ideablade-docs` moves the installed plugin to it; then start a new session.
 
