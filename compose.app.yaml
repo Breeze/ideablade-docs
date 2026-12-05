@@ -1,0 +1,42 @@
+# The whole application in one container: server, admin client, PostgreSQL and Ollama.
+#   docker compose -f compose.app.yaml up -d --build
+# With an NVIDIA GPU, add compose.gpu.yaml:
+#   docker compose -f compose.app.yaml -f compose.gpu.yaml up -d --build
+# Settings come from the environment or from .env in this folder (gitignored). For the first
+# start, FIRST_ADMIN_EMAIL and FIRST_ADMIN_PASSWORD are required; remove them afterwards.
+# compose.yaml, the database for development, is separate and can run at the same time.
+name: ideablade-docs-app
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        # cuda (default) or cpu, a 2.5 GB smaller image without the GPU libraries.
+        OLLAMA_LIBS: ${OLLAMA_LIBS:-cuda}
+    image: ideablade-docs:latest
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:5280}
+      # Inside the container; APP_PORT is where it's published.
+      PORT: "5280"
+      FIRST_ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL:-}
+      FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RERANK: ${RERANK:-none}
+      CHUNKER: ${CHUNKER:-recursive-1500}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      # Empty: Ollama runs in the container, on the CPU unless compose.gpu.yaml gives it the GPU.
+      # http://host.docker.internal:11434 uses the host's Ollama instead.
+      OLLAMA_URL: ${OLLAMA_URL:-}
+    ports:
+      - "127.0.0.1:${APP_PORT:-5280}:5280"
+    volumes:
+      - data:/var/lib/postgresql
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Time for a running ingestion to end as canceled and PostgreSQL to shut down cleanly.
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+volumes:
+  data:

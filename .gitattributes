@@ -1,0 +1,2 @@
+# Shell scripts run in Linux containers: keep LF even where git converts to CRLF on checkout.
+*.sh text eol=lf
