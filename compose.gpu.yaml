@@ -1,0 +1,7 @@
+# Gives the container of compose.app.yaml the host's NVIDIA GPUs, for Ollama's embeddings:
+#   docker compose -f compose.app.yaml -f compose.gpu.yaml up -d --build
+# Needs an NVIDIA driver on the host: on Windows, Docker Desktop with WSL 2; on Linux, the NVIDIA
+# Container Toolkit. Without a GPU, leave this file out: the container wouldn't start.
+services:
+  app:
+    gpus: all

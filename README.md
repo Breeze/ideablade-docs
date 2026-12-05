@@ -17,6 +17,7 @@ A new installation comes with these sources configured ([node/sources.json](node
 - [Why](#why)
 - [How it works](#how-it-works)
 - [Run the server](#run-the-server)
+  - [Run it in Docker](#run-it-in-docker)
 - [Connect Claude Code](#connect-claude-code)
   - [Add the MCP server](#add-the-mcp-server)
   - [Install the skill](#install-the-skill)
@@ -137,6 +138,52 @@ Then start the server with `npm run start:rerank --prefix node` instead of `npm 
 The server prints a line for each tool call: the tool, the user, its arguments, the size of the answer and how long it took.
 
 **Stopping:** Ctrl-C stops the server and the client. `docker compose stop` stops the database and keeps its data; `docker compose down -v` deletes the data.
+
+### Run it in Docker
+
+The whole application can also run in one container: the server with the admin client built in, PostgreSQL with pgvector, and Ollama with the embedding model. Only Docker is needed. The [Dockerfile](Dockerfile) builds it, [docker/entrypoint.sh](docker/entrypoint.sh) starts the three and stops them in order, and [compose.app.yaml](compose.app.yaml) runs it. It runs in production mode, so nothing has a default password.
+
+1. Put the first administrator in `.env` in the repository's root (gitignored), for the first start:
+
+   ```shell
+   FIRST_ADMIN_EMAIL=you@example.com
+   FIRST_ADMIN_PASSWORD=...
+   ```
+
+2. Build and start it:
+
+   ```shell
+   docker compose -f compose.app.yaml up -d --build
+   ```
+
+   With an NVIDIA GPU, add the GPU file (see below):
+
+   ```shell
+   docker compose -f compose.app.yaml -f compose.gpu.yaml up -d --build
+   ```
+
+   The first build takes a few minutes and downloads the embedding model into the image. Open http://localhost:5280, sign in, and update the sources as above. Once the administrator exists, remove the two `FIRST_ADMIN_` lines.
+
+**Reranking.** Add these to `.env`, then run the same `up -d` command again, which recreates the container with them:
+
+```shell
+ANTHROPIC_API_KEY=...
+RERANK=claude-haiku
+```
+
+The server's first lines then say `Reranker: claude-haiku`. The container needs to reach `api.anthropic.com`. Without the key, searches work but aren't reranked.
+
+**Embeddings: CPU or GPU.** Searches embed one short question and don't notice the difference; the first update of a source does. On the development laptop's CPU the container embedded about 25 passages a minute, so IdeaBlade Validation with its code (914 passages) would take over half an hour, against 4 minutes on its GPU.
+
+- **An NVIDIA GPU in the container:** the image includes Ollama's CUDA 12 and 13 libraries (2.6 GB), and [compose.gpu.yaml](compose.gpu.yaml) gives the container the GPU. That needs Docker Desktop with WSL 2 on Windows, or the NVIDIA Container Toolkit on Linux, and an NVIDIA driver recent enough for Ollama's CUDA builds (CUDA 12.8 and 13.1): 570 or later. With an older driver Ollama finds no CUDA device and uses the CPU; the log's `inference compute` line says which (`library=CUDA` or `library=cpu`). On the development laptop, with driver 538.92 and a GTX 1650, it found none; the Windows Ollama there uses the GPU through Vulkan, which Docker doesn't pass to Linux containers.
+- **The host's Ollama:** set `OLLAMA_URL=http://host.docker.internal:11434` in `.env`, and the container doesn't start its own. That uses whatever GPU the host's Ollama can use, Vulkan included, and suits Docker Desktop on macOS, which has no GPU for containers.
+- **A smaller image without the CUDA libraries:** set `OLLAMA_LIBS=cpu` in `.env` before building.
+
+**Other notes.**
+
+- **Data** is in the volume `ideablade-docs-app_data`: the database, and a database password made on the first start. PostgreSQL and Ollama listen only inside the container; only port 5280 is published, on 127.0.0.1.
+- **Another port:** set `APP_PORT=8080` and `PUBLIC_URL=http://localhost:8080` together. Tokens are tied to `PUBLIC_URL`, so it must be the address clients use. Behind a reverse proxy with HTTPS, set `PUBLIC_URL` to the public `https://` address and `TRUST_PROXY` (see [Settings](#settings)).
+- **Logs and stopping:** `docker compose -f compose.app.yaml logs -f` shows the server's lines. `docker compose -f compose.app.yaml down` stops it and keeps the data; add `-v` to delete the data. The development database of `compose.yaml` is a separate project, so both can run at once.
 
 ## Connect Claude Code
 
@@ -314,6 +361,7 @@ The server follows the authorization part of the [MCP specification of 2026-07-2
 | [node/src/cli](node/src/cli), [node/evals](node/evals) | The retrieval experiments |
 | [node/scripts](node/scripts) | End-to-end checks against a running server |
 | [client](client) | The admin client |
+| [Dockerfile](Dockerfile), [docker](docker), [compose.app.yaml](compose.app.yaml), [compose.gpu.yaml](compose.gpu.yaml) | The all-in-one container |
 | [skills](skills), [.claude-plugin](.claude-plugin) | The skill, and the marketplace that offers it as a plugin |
 
 ### Changing the pipeline
@@ -351,7 +399,7 @@ In `node/`, with the server running in development and the store filled. Wait a 
 - **No self-service:** no sign-up, password reset by email, or multi-factor authentication.
 - **No rate limit or budget on MCP searches.** Every search uses Ollama and, with reranking, Claude.
 - **Private GitHub repositories** can't be read as sources: there is no token setting.
-- **Nothing is deployed,** and a hosted setup hasn't been tested. [Settings](#settings) lists what it needs.
+- **Nothing is deployed,** and a hosted setup hasn't been tested. [Settings](#settings) lists what it needs. The [Docker image](#run-it-in-docker) was tested on one machine, on localhost.
 
 ## History
 
