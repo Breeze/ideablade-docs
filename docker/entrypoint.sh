@@ -20,6 +20,7 @@ stop_all() {
   trap - TERM INT
   echo "Stopping."
   [[ -n ${server_pid:-} ]] && kill -TERM "$server_pid" 2>/dev/null && wait "$server_pid" || true
+  [[ -n ${watchdog_pid:-} ]] && kill -TERM "$watchdog_pid" 2>/dev/null || true
   [[ -n ${ollama_pid:-} ]] && kill -TERM "$ollama_pid" 2>/dev/null || true
   # SIGINT is PostgreSQL's fast shutdown: it doesn't wait for clients to disconnect.
   [[ -n ${postgres_pid:-} ]] && kill -INT "$postgres_pid" 2>/dev/null || true
@@ -52,6 +53,9 @@ if [[ -z ${OLLAMA_URL:-} ]]; then
   pids+=("$ollama_pid")
   export OLLAMA_URL="http://$OLLAMA_HOST"
   wait_for Ollama "$ollama_pid" ollama list
+  # Restarts Ollama's runner when it hangs. Not one of the pids: if it ends, nothing else has to.
+  node /usr/local/lib/ideablade-docs/ollama-watchdog.mjs &
+  watchdog_pid=$!
 fi
 
 # The temporary server of a first start listens only on the socket, so this waits for the real one.
