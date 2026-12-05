@@ -26,7 +26,10 @@ const client = (maxRetries: number, timeoutSeconds: number) =>
     },
   });
 
-const forQueries = client(0, 30);
+// Both include loading the model, which Ollama unloads after 5 idle minutes: 37 seconds in the
+// Docker image on the development laptop. A request that ends first makes Ollama give up the load.
+/** A question takes well under a second once the model is loaded. */
+const forQueries = client(0, 120);
 /** A batch of code passages takes seconds on a GPU, and up to a minute or so on a slow CPU. */
 const forDocuments = client(4, 300);
 
