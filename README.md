@@ -36,6 +36,7 @@ A new installation comes with these sources configured ([node/sources.json](node
   - [Checks](#checks)
 - [Known gaps](#known-gaps)
 - [History](#history)
+- [License](#license)
 
 ## Why
 
@@ -408,3 +409,7 @@ In `node/`, with the server running in development and the store filled. Wait a 
 ## History
 
 This repository started as two: an ASP.NET Core server with this admin client, and a Node port of that server with better search. They were combined in December 2026, and the .NET server was retired. Its code is in the history, up to the commit "Retire the .NET server".
+
+## License
+
+[MIT](LICENSE), copyright IdeaBlade.
