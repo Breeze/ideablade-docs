@@ -5,49 +5,49 @@
       "url": "https://breeze.github.io/breeze-client-v3/",
       "description": "Breeze 3 (npm breeze-client, version 3), a data management library for JavaScript and TypeScript clients: the guides and the complete API reference. Search it for any question about Breeze: entity managers, queries, metadata, change tracking, saving and validation. Breeze 3 differs from 2.x and 1.x, which most of what you remember describes. The library's code is in breeze-client-v3; the .NET server's docs and code are in breeze-server-v3.",
       "includeCode": false,
-      "updateEveryHours": null
+      "updateEveryHours": 168
     },
     {
       "name": "IdeaBlade Validation",
       "url": "https://github.com/Breeze/ideablade-validation/blob/main/README.md",
       "description": "IdeaBlade Validation (npm ideablade-validation, NuGet IdeaBlade.Validation): one set of validation rules, declared in JSON metadata, run by TypeScript clients and .NET servers, with Angular, React and Breeze integrations. Search it for any question about validation rules, validation metadata or these packages. Its \"In TempHire\" notes link the sample app's files that do each thing.",
       "includeCode": true,
-      "updateEveryHours": null
+      "updateEveryHours": 168
     },
     {
       "name": "TempHire (Angular)",
       "url": "https://github.com/Breeze/temphire.angular/blob/master/README.md",
       "description": "TempHire, the sample app for Breeze 3 and IdeaBlade Validation, with its Angular client: a staffing company's people, searched in a grid and edited in a master/detail workspace, with sandbox editing, save and cancel, cached lookups, validation shared with the server, and sign-in. Search it for how these libraries are used in a real application, and for anything about TempHire; it links the files that do each thing. Its server is TempHire (Server).",
       "includeCode": true,
-      "updateEveryHours": null
+      "updateEveryHours": 168
     },
     {
       "name": "TempHire (React)",
       "url": "https://github.com/Breeze/temphire.react/blob/main/README.md",
       "description": "TempHire with a React client: the same application as TempHire (Angular), screen for screen, converted from it. Search it for how Breeze 3 and IdeaBlade Validation are used from React, and for how the Angular concepts map to React. Its server is TempHire (Server).",
       "includeCode": true,
-      "updateEveryHours": null
+      "updateEveryHours": 168
     },
     {
       "name": "TempHire (Server)",
       "url": "https://github.com/Breeze/temphire.server/blob/main/README.md",
       "description": "The .NET server of the TempHire sample app, shared by both clients: ASP.NET Core, EF Core and the Breeze .NET server, with IdeaBlade.Validation. Search it for how a Breeze server, validation metadata and validating saves are set up in .NET, and for TempHire's sign-in, roles, multi-tenancy and AI assistant.",
       "includeCode": true,
-      "updateEveryHours": null
+      "updateEveryHours": 168
     },
     {
       "name": "breeze-client-v3",
       "url": "https://github.com/Breeze/breeze-client-v3/blob/master/README.md",
       "description": "The repository of Breeze 3's client library (npm breeze-client, version 3), with its code: the TypeScript source (src/), the tests (test/), the release notes of each 3.x release (RELEASE-NOTES) and every change from 2.x (UPGRADE). For how to use Breeze, search Breeze 3 (docs) first: its guides and API reference are the user documentation, and a few guides here are copies of them. Search this source when the docs don't answer: what a method really does, its defaults and edge cases, adapters, error messages, what changed in a release, and the tests as examples of each API in use. STATUS, CHANGES-DEV, TESTING and BUILD-AND-PACK are for people working on Breeze itself.",
       "includeCode": true,
-      "updateEveryHours": null
+      "updateEveryHours": 168
     },
     {
       "name": "breeze-server-v3",
       "url": "https://github.com/Breeze/breeze-server-v3/blob/master/README.md",
       "description": "Breeze's .NET server, version 8 for .NET 8, 9 and 10 (NuGet Breeze.AspNetCore.NetCore, Breeze.Persistence.EFCore, Breeze.Persistence.NH), with its code: the server guide (docs/guide: getting started, querying, saving, the PersistenceManager, metadata, error handling, security), every change from 7.x (UPGRADE), the release notes, the C# source (src/) and the test server and models (tests/). Search it for any question about the server side of a Breeze app: controllers and [BreezeQueryFilter], EFPersistenceManager and metadata from EF Core, saving and save interception (BeforeSaveEntities, BeforeSaveEntity, AfterSaveEntities), EntityErrorsException and the errors the client gets. For what the client sends and expects, see Breeze 3 (docs); for a whole application, TempHire (Server).",
       "includeCode": true,
-      "updateEveryHours": null
+      "updateEveryHours": 168
     }
   ]
 }
