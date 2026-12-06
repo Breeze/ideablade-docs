@@ -25,6 +25,7 @@ A new installation comes with these sources configured ([node/sources.json](node
 - [Manage the sources](#manage-the-sources)
   - [Sources](#sources)
   - [Ingestion](#ingestion)
+  - [Store snapshot](#store-snapshot)
 - [Search](#search)
   - [Search quality](#search-quality)
 - [Settings](#settings)
@@ -116,7 +117,7 @@ Start Docker and Ollama, then run these commands in the repository's root. They 
    npm start --prefix client
    ```
 
-   Open http://localhost:4300 and sign in. The sources are there, but have no pages yet: click **Update** on each one's **Ingestion** tab (the runs queue up, one at a time). The first update of Breeze 3 (docs) takes about 6 minutes, and the repositories with their code take longer.
+   Open http://localhost:4300 and sign in. The sources are there, but have no pages yet: click **Update** on each one's **Ingestion** tab (the runs queue up, one at a time). The first update of Breeze 3 (docs) takes about 6 minutes, and the repositories with their code take longer. With a [store snapshot](#store-snapshot) in `node/snapshot`, the sources start with their pages instead, and can be searched at once.
 
    Instead of the dev server, you can build the client once with `npm run build --prefix client`; the server then serves it at http://localhost:5280.
 
@@ -165,7 +166,7 @@ The whole application can also run in one container: the server with the admin c
    docker compose -f compose.app.yaml -f compose.gpu.yaml up -d --build
    ```
 
-   The first build takes a few minutes and downloads the embedding model into the image. Open http://localhost:5280, sign in, and update the sources as above. Once the administrator exists, remove the two `FIRST_ADMIN_` lines.
+   The first build takes a few minutes and downloads the embedding model into the image. Open http://localhost:5280, sign in, and update the sources as above, unless the image was built with a [store snapshot](#store-snapshot). Once the administrator exists, remove the two `FIRST_ADMIN_` lines.
 
 **Reranking.** Add these to `.env`, then run the same `up -d` command again, which recreates the container with them:
 
@@ -268,7 +269,7 @@ The URL decides how a source is read:
 - **A page that nothing links to isn't found.** Neither kind of source reads a sitemap or lists a repository for its docs.
 - **A GitHub source can include its code** (**Include the code** in its settings). Each run then also downloads the repository's archive once and reads every code file in the starting file's folder or below: TypeScript, JavaScript, C#, project files, HTML, CSS, JSON, SQL and scripts. Generated and vendored files are left out (`node_modules`, `dist`, `bin`, `obj`, `Migrations`, `wwwroot`, lock files, `.d.ts`, `*.Designer.cs`, minified files), and so are files over 200 KB. Each passage of code links to its lines on GitHub. Submodules aren't in GitHub's archives, so a repository that includes another (the TempHire clients include the server) gets only its own code. temphire.server's 106 files made 634 passages, embedded in 3 minutes.
 - **A branch with a slash in its name won't work** in a GitHub URL: the branch is one segment of the path.
-- **A new database starts with the sources in [node/sources.json](node/sources.json),** without their pages. After adding or changing sources, run `npm run export-sources` in `node/` to write them to that file, and commit it. A database that already exists is never changed by it, even when it has no sources.
+- **A new database starts with the sources in [node/sources.json](node/sources.json),** without their pages unless there is a [store snapshot](#store-snapshot). After adding or changing sources, run `npm run export-sources` in `node/` to write them to that file, and commit it. A database that already exists is never changed by it, even when it has no sources.
 - **Deleting a source** removes its pages and run history. A source with a queued or running run can't be deleted.
 - **Changing the URL** takes effect at the next run. If most pages then look gone, the removal guard below asks for approval.
 
@@ -287,6 +288,17 @@ Each source's **Ingestion** tab starts and cancels its runs, shows their progres
 - **Many missing pages need approval.** An update or rebuild that would remove more than 20% of a source's pages stops, because a half-published site looks the same as one with deleted pages. If they really are gone, click **Remove the pages** on the failed run.
 - **Embedding takes time:** the first update took about 6 minutes for Breeze 3 (1,347 passages) and a minute for IdeaBlade Validation (198), on a laptop with a GTX 1650.
 - **Ollama can hang.** Its model runner sometimes stops answering, with a CPU core busy and the GPU idle, and `ollama ps` shows the model as `Stopping...` for good ([ollama/ollama#17428](https://github.com/ollama/ollama/issues/17428), open in Ollama 0.40.21). A batch of passages that gets no answer within 5 minutes is retried, up to 4 times, and then the run fails. Ending the runner fixes it: Ollama starts a new one, and the retry goes through. On Windows, end `llama-server.exe` in Task Manager, or restart Ollama; the [Docker image](#run-it-in-docker) does it by itself.
+
+### Store snapshot
+
+Embedding every source takes hours on a CPU (7,583 passages at about 25 a minute). A **store snapshot** skips that: a new database starts with the pages, passages and embeddings of a store that has them, and can be searched at once.
+
+- **What it holds:** each source's pages and passages with their vectors, and nothing else: no users, password hashes, signing keys, OAuth data or ingestion history. It is `node/snapshot/store.jsonl.gz`, gzipped JSON lines, with the vectors as their exact float32 values. All 7 sources make 34 MB (the vectors hardly compress); the database they make is about 72 MB.
+- **Making one:** `npm run export-snapshot` in `node/` writes it from the store in `DATABASE_URL` (the development database by default), in a few seconds. All the store's vectors must be from the current embedding model.
+- **Loading it:** the server loads it on the first start with a new database, after adding the sources of [node/sources.json](node/sources.json), into each source with the same name and URL. Its log says what it loaded and what it left out, and why. The [Docker image](#run-it-in-docker) includes the file if it's in `node/snapshot` when the image is built. For a database that already exists, `npm run load-snapshot` (with the server stopped) loads it into the sources that have no pages yet.
+- **What the admin client shows:** one run for each source, with **snapshot** in the By column, started when the snapshot was made, with every page new and every passage reused.
+- **An old snapshot is still useful.** The next update of a source treats the loaded pages as its own: it embeds only what changed since the snapshot, and re-splits pages if the chunker or `pipelineVersion` changed since. Loaded into an unchanged source, an update of IdeaBlade Validation found nothing to do. Vectors of another embedding model are never loaded.
+- **It isn't in the repository:** at 34 MB, every new snapshot would stay in its history for good. It is gitignored; copy it into `node/snapshot` before the first start or the Docker build.
 
 ## Search
 
@@ -361,7 +373,8 @@ The server follows the authorization part of the [MCP specification of 2026-07-2
 | [node/src/server](node/src/server) | The HTTP server: [app.ts](node/src/server/app.ts) (routes), [api.ts](node/src/server/api.ts) (admin API), [mcp.ts](node/src/server/mcp.ts) (tools), [sources.ts](node/src/server/sources.ts), [ingestion.ts](node/src/server/ingestion.ts), [search.ts](node/src/server/search.ts), [schema.ts](node/src/server/schema.ts) (migrations), [auth/](node/src/server/auth) |
 | [node/src/site](node/src/site) | Reading sources: [kinds.ts](node/src/site/kinds.ts) tells them apart by URL, [crawl.ts](node/src/site/crawl.ts) and [extract.ts](node/src/site/extract.ts) read VitePress sites, [github.ts](node/src/site/github.ts) reads Markdown on GitHub, [sections.ts](node/src/site/sections.ts) rebuilds each kind's anchors |
 | [node/src/chunkers](node/src/chunkers) | The chunkers the experiments compare; the server uses one of them |
-| [node/src/cli](node/src/cli), [node/evals](node/evals) | The retrieval experiments |
+| [node/src/cli](node/src/cli), [node/evals](node/evals) | The retrieval experiments, and the commands that export sources and snapshots |
+| [node/snapshot](node/snapshot) | Where the [store snapshot](#store-snapshot) goes; [snapshot.ts](node/src/server/snapshot.ts) writes and loads it |
 | [node/scripts](node/scripts) | End-to-end checks against a running server |
 | [client](client) | The admin client |
 | [Dockerfile](Dockerfile), [docker](docker), [compose.app.yaml](compose.app.yaml), [compose.gpu.yaml](compose.gpu.yaml) | The all-in-one container |
@@ -371,7 +384,7 @@ The server follows the authorization part of the [MCP specification of 2026-07-2
 
 - **After changing the HTML conversion, an extractor, the GitHub reader or a chunker,** increase `pipelineVersion` in [ingestion.ts](node/src/server/ingestion.ts). The next update of each source then processes every page again, but only embeds passages whose text is different.
 - **Another kind of source** needs a crawler that returns pages divided into sections, a branch in [kinds.ts](node/src/site/kinds.ts) (and in its `CHECK` constraint, through a migration), and its way of making anchors in [sections.ts](node/src/site/sections.ts). The VitePress anchors were checked against all 5,853 on the Breeze 3 site, the GitHub ones against all 116 that GitHub renders for IdeaBlade Validation.
-- **After changing the embedding model** (`embeddingModel` in [config.ts](node/src/config.ts)), run an update of every source, which embeds everything again. Until then, old passages are only found by keyword. The model must return 1024 dimensions; another size needs a migration. Set `queryPrefix` to what the new model expects.
+- **After changing the embedding model** (`embeddingModel` in [config.ts](node/src/config.ts)), run an update of every source, which embeds everything again. Until then, old passages are only found by keyword. The model must return 1024 dimensions; another size needs a migration. Set `queryPrefix` to what the new model expects. A [store snapshot](#store-snapshot) from the old model is then left out, so export a new one.
 
 ### Retrieval experiments
 

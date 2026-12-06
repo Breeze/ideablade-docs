@@ -16,7 +16,9 @@
     "search": "node --env-file-if-exists=.env src/cli/search.ts",
     "eval": "node --env-file-if-exists=.env src/cli/eval.ts",
     "export-sources": "node --env-file-if-exists=.env src/cli/export-sources.ts",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "export-snapshot": "node --env-file-if-exists=.env src/cli/export-snapshot.ts",
+    "load-snapshot": "node --env-file-if-exists=.env src/cli/load-snapshot.ts"
   },
   "allowScripts": {
     "onnxruntime-node": false,

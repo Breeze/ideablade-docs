@@ -8,3 +8,6 @@ dist/
 *.log
 # The built admin client, served by the Node server
 node/wwwroot/
+# The store snapshot (node/snapshot/README.md)
+node/snapshot/*.gz
+node/snapshot/*.partial

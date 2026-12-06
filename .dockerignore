@@ -10,3 +10,4 @@ node/evals/results
 .vscode
 .idea
 **/.models
+node/snapshot/*.partial
