@@ -2,7 +2,9 @@
 
 An MCP server that lets AI assistants such as Claude Code look up the documentation and source code of IdeaBlade's libraries while they help build applications with them. A Claude Code skill, installed from this repository's plugin marketplace, tells Claude to use it.
 
-A new installation comes with these sources configured ([node/sources.json](node/sources.json)), ready to be ingested, and an administrator can add others:
+**It is meant to be self-hosted:** IdeaBlade doesn't host it at the moment. The [Docker container](#run-it-in-docker) has everything it needs (the server, PostgreSQL and the embedding model), to run on your own machine or on a server of your choosing. A [store snapshot](#store-snapshot) gets a new installation started, with every source ready to search, and from then on the sources update themselves once a week.
+
+A new installation comes with these sources configured ([node/sources.json](node/sources.json)), and an administrator can add others:
 
 | Source | What it has |
 |---|---|
@@ -204,7 +206,7 @@ claude mcp add --transport http --scope user ideablade-docs http://localhost:528
 
 Start a new session, run `/mcp`, choose `ideablade-docs` and sign in. Any user may connect, not only administrators. `--scope user` makes the server available in every project. Keep the name `ideablade-docs`: it is part of the tools' names, and the skill uses them.
 
-Claude on the web and the custom connectors in Claude Desktop connect from Anthropic's cloud, so they can't reach `localhost`. They need the server to be hosted.
+Claude on the web and the custom connectors in Claude Desktop connect from Anthropic's cloud, so they can't reach `localhost`. They need the server on a host of your own that they can reach over HTTPS (see `PUBLIC_URL` and `TRUST_PROXY` in [Settings](#settings)).
 
 ### Install the skill
 
