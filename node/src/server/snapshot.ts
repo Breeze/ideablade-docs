@@ -6,12 +6,14 @@
 // their float32 values, as pgvector stores them, so they come back exactly.
 //
 // A new database loads it on the first start, into the sources of sources.json with the same name
-// and URL. Ingestion then treats the pages as its own: the next update embeds only the chunks
+// and URL: the file in node/snapshot if there is one, otherwise the one published as an asset of
+// this repository's store-snapshot release (STORE_SNAPSHOT_URL). Ingestion then treats the pages as its own: the next update embeds only the chunks
 // that changed since the snapshot was made, and re-splits pages if the chunker or the pipeline
 // changed. Snapshot vectors from another embedding model are never loaded.
 
 import { createReadStream, createWriteStream } from 'node:fs';
-import { access, rename } from 'node:fs/promises';
+import { access, mkdtemp, rename, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
@@ -19,6 +21,7 @@ import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
 import { fromSql, pool, toSql } from '../db.ts';
 import { modelId } from './embeddings.ts';
+import { settings } from './settings.ts';
 
 export const snapshotFile = path.resolve(import.meta.dirname, '..', '..', 'snapshot', 'store.jsonl.gz');
 
@@ -244,6 +247,54 @@ export async function loadSnapshot(file = snapshotFile): Promise<LoadResult | un
     return result;
   } finally {
     input.destroy();
+  }
+}
+
+/** More than any snapshot should be, so a wrong URL can't fill the disk. */
+const maxDownloadBytes = 1024 * 1_048_576;
+
+/**
+ * Downloads the snapshot to a temporary file, which the caller deletes. A failure (offline, a
+ * firewall, no such release) is logged and returns undefined: the server then starts without it.
+ */
+async function download(url: string): Promise<string | undefined> {
+  const file = path.join(await mkdtemp(path.join(tmpdir(), 'ideablade-docs-')), 'store.jsonl.gz');
+  console.log(`Downloading the store snapshot from ${url}.`);
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(10 * 60_000) });
+    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`);
+    let bytes = 0;
+    const counted = Readable.fromWeb(response.body as import('node:stream/web').ReadableStream).map((chunk: Buffer) => {
+      bytes += chunk.length;
+      if (bytes > maxDownloadBytes) throw new Error(`it is larger than ${maxDownloadBytes / 1_048_576} MB`);
+      return chunk;
+    });
+    await pipeline(counted, createWriteStream(file));
+    console.log(`Downloaded the store snapshot (${(bytes / 1_048_576).toFixed(1)} MB).`);
+    return file;
+  } catch (error) {
+    console.warn(
+      `Could not download the store snapshot: ${(error as Error).message}. The sources have no pages until they are ` +
+        'ingested. To load it later, stop the server and run npm run load-snapshot.',
+    );
+    await rm(path.dirname(file), { recursive: true, force: true });
+    return undefined;
+  }
+}
+
+/**
+ * Loads the snapshot in node/snapshot or, if there is none, the one at STORE_SNAPSHOT_URL (this
+ * repository's store-snapshot release by default). Undefined if there is neither.
+ */
+export async function obtainSnapshot(): Promise<LoadResult | undefined> {
+  const local = await loadSnapshot();
+  if (local || !settings.storeSnapshotUrl) return local;
+  const file = await download(settings.storeSnapshotUrl);
+  if (!file) return undefined;
+  try {
+    return await loadSnapshot(file);
+  } finally {
+    await rm(path.dirname(file), { recursive: true, force: true });
   }
 }
 

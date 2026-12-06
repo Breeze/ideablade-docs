@@ -58,7 +58,7 @@ WORKDIR /app/node
 COPY --from=server /src/node/node_modules ./node_modules
 COPY node/package.json node/sources.json ./
 COPY node/src ./src
-# The store snapshot, if node/snapshot has one: a new database starts with its pages.
+# A local store snapshot, if node/snapshot has one; otherwise a new database downloads it.
 COPY node/snapshot ./snapshot
 COPY --from=client /src/node/wwwroot ./wwwroot
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ideablade-docs

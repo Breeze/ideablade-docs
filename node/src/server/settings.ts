@@ -43,6 +43,11 @@ const rerankSetting = (process.env.RERANK || 'none').trim();
 const rerank = rerankFlag && rerankSetting === 'none' ? 'claude-haiku' : rerankSetting;
 // recursive-1500 ranked best with reranking: 55 of 68 first, MRR 0.871 (heading: 50, 0.827).
 const chunker = setting('CHUNKER', 'recursive-1500') ?? 'recursive-1500';
+const storeSnapshotUrl =
+  process.env.STORE_SNAPSHOT_URL?.trim() ||
+  'https://github.com/Breeze/ideablade-docs/releases/download/store-snapshot/store.jsonl.gz';
+if (storeSnapshotUrl !== 'none' && !URL.canParse(storeSnapshotUrl))
+  throw new Error(`STORE_SNAPSHOT_URL must be a URL, or none. Found: ${storeSnapshotUrl}`);
 
 export const settings = {
   /** With a trailing slash. Clients compare it as a string, so it's used unchanged everywhere. */
@@ -81,4 +86,9 @@ export const settings = {
    * half-published site looks just like one whose pages were deleted.
    */
   maxRemovedFraction: 0.2,
+  /**
+   * Where a new database downloads the store snapshot from when node/snapshot has none: this
+   * repository's store-snapshot release by default, in production too. none turns it off.
+   */
+  storeSnapshotUrl: storeSnapshotUrl === 'none' ? undefined : storeSnapshotUrl,
 } as const;

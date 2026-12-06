@@ -1,5 +1,5 @@
 // npm start: migrates the database, adds the sources of sources.json to a new one (with their pages
-// from snapshot/store.jsonl.gz, if it's there), makes sure there
+// from the store snapshot, see snapshot.ts), makes sure there
 // is an administrator, starts ingestion and the HTTP server. Ctrl+C stops it, letting a running ingestion end as canceled.
 
 import { pool } from '../db.ts';
@@ -8,14 +8,14 @@ import { deleteExpired } from './auth/adapter.ts';
 import { ensureFirstAdmin } from './auth/users.ts';
 import { ingestion } from './ingestion.ts';
 import { migrate } from './schema.ts';
-import { loadSnapshot, reportLoad } from './snapshot.ts';
+import { obtainSnapshot, reportLoad } from './snapshot.ts';
 import { seedFile, seedSources } from './sources.ts';
 import { isProduction, settings } from './settings.ts';
 
 if (await migrate()) {
   const added = await seedSources();
   if (added) {
-    const loaded = await loadSnapshot();
+    const loaded = await obtainSnapshot();
     if (loaded) reportLoad(loaded);
     const empty = added - (loaded?.loaded.length ?? 0);
     console.log(
