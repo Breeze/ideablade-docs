@@ -6,4 +6,4 @@ A new database starts with the store snapshot: every source's pages and chunks w
 - `npm run export-snapshot` writes it here from the store the server uses; the README says how to publish it.
 - `npm run load-snapshot` loads it into an existing store's sources that have no pages yet.
 
-The file is gitignored: at 34 MB, every new snapshot would stay in the repository's history.
+The file is gitignored: at 41 MB, every new snapshot would stay in the repository's history.

@@ -1,9 +1,9 @@
 {
   "sources": [
     {
-      "name": "Breeze 3 (docs)",
+      "name": "Breeze 3 Client (docs)",
       "url": "https://breeze.github.io/breeze-client-v3/",
-      "description": "Breeze 3 (npm breeze-client, version 3), a data management library for JavaScript and TypeScript clients: the guides and the complete API reference. Search it for any question about Breeze: entity managers, queries, metadata, change tracking, saving and validation. Breeze 3 differs from 2.x and 1.x, which most of what you remember describes. The library's code is in breeze-client-v3; the .NET server's docs and code are in breeze-server-v3.",
+      "description": "Breeze 3 (npm breeze-client, version 3), a data management library for JavaScript and TypeScript clients: the guides and the complete API reference. Search it for any question about the client: entity managers, queries, metadata, change tracking, saving and validation. It differs from 2.x and 1.x, which most of what you remember describes.",
       "includeCode": false,
       "updateEveryHours": 168
     },
@@ -38,15 +38,29 @@
     {
       "name": "breeze-client-v3",
       "url": "https://github.com/Breeze/breeze-client-v3/blob/master/README.md",
-      "description": "The repository of Breeze 3's client library (npm breeze-client, version 3), with its code: the TypeScript source (src/), the tests (test/), the release notes of each 3.x release (RELEASE-NOTES) and every change from 2.x (UPGRADE). For how to use Breeze, search Breeze 3 (docs) first: its guides and API reference are the user documentation, and a few guides here are copies of them. Search this source when the docs don't answer: what a method really does, its defaults and edge cases, adapters, error messages, what changed in a release, and the tests as examples of each API in use. STATUS, CHANGES-DEV, TESTING and BUILD-AND-PACK are for people working on Breeze itself.",
+      "description": "Breeze 3's client repository: the TypeScript source, the tests, RELEASE-NOTES and every change from 2.x (UPGRADE). Search it when Breeze 3 Client (docs) doesn't answer: what a method really does, defaults, edge cases, adapters, error messages, what changed in a release. STATUS, CHANGES-DEV, TESTING and BUILD-AND-PACK are for people working on Breeze itself.",
       "includeCode": true,
       "updateEveryHours": 168
     },
     {
       "name": "breeze-server-v3",
       "url": "https://github.com/Breeze/breeze-server-v3/blob/master/README.md",
-      "description": "Breeze's .NET server, version 8 for .NET 8, 9 and 10 (NuGet Breeze.AspNetCore.NetCore, Breeze.Persistence.EFCore, Breeze.Persistence.NH), with its code: the server guide (docs/guide: getting started, querying, saving, the PersistenceManager, metadata, error handling, security), every change from 7.x (UPGRADE), the release notes, the C# source (src/) and the test server and models (tests/). Search it for any question about the server side of a Breeze app: controllers and [BreezeQueryFilter], EFPersistenceManager and metadata from EF Core, saving and save interception (BeforeSaveEntities, BeforeSaveEntity, AfterSaveEntities), EntityErrorsException and the errors the client gets. For what the client sends and expects, see Breeze 3 (docs); for a whole application, TempHire (Server).",
+      "description": "The Breeze .NET server's repository: the C# source, the tests, RELEASE-NOTES and every change from 7.x (UPGRADE). Search it when Breeze 3 Server (docs) doesn't answer: what [BreezeQueryFilter], EFPersistenceManager or BeforeSaveEntities really does, defaults, error messages. Its docs/guide is the source of that guide; prefer the site's pages. STATUS, CHANGES-DEV and DOCS are for people working on Breeze itself.",
       "includeCode": true,
+      "updateEveryHours": 168
+    },
+    {
+      "name": "IdeaBlade Validation Editor",
+      "url": "https://github.com/Breeze/ideablade-validation-editor",
+      "description": "The desktop editor for IdeaBlade Validation's metadata, in JSON, TypeScript or C#: installing it, editing rules in forms, project files (.ivproj), its checks, Try it, printing, and its Electron and Angular code. For the rules and the metadata format themselves, see IdeaBlade Validation.",
+      "includeCode": true,
+      "updateEveryHours": 168
+    },
+    {
+      "name": "Breeze 3 Server (docs)",
+      "url": "https://breeze.github.io/breeze-server-v3/",
+      "description": "The guide to Breeze's .NET server, version 8 (NuGet Breeze.AspNetCore.NetCore, Breeze.Persistence.EFCore, Breeze.Persistence.NH): getting started, the PersistenceManager, querying, saving, metadata, security, error handling, and which client and server versions work together. Search it first for the server side of a Breeze app. It has no API reference: for that, search the code in breeze-server-v3.",
+      "includeCode": false,
       "updateEveryHours": 168
     }
   ]

@@ -4,12 +4,12 @@
     "name": "IdeaBlade"
   },
   "metadata": {
-    "description": "The ideablade-docs skill, which has Claude look up IdeaBlade's libraries (Breeze 3, IdeaBlade Validation, the TempHire sample apps) with the ideablade-docs MCP server."
+    "description": "The ideablade-docs skill, which has Claude look up IdeaBlade's libraries (Breeze 3, IdeaBlade Validation and its editor, the TempHire sample apps) with the ideablade-docs MCP server."
   },
   "plugins": [
     {
       "name": "ideablade-docs",
-      "description": "Has Claude look up Breeze 3, IdeaBlade Validation and the TempHire sample apps with the ideablade-docs MCP server before writing code with them: current APIs from their docs and code, in small passages instead of whole pages.",
+      "description": "Has Claude look up Breeze 3, IdeaBlade Validation and its editor, and the TempHire sample apps with the ideablade-docs MCP server before writing code with them: current APIs from their docs and code, in small passages instead of whole pages.",
       "source": "./",
       "strict": false,
       "skills": [
