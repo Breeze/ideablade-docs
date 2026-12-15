@@ -4,7 +4,7 @@
 # Build and run it with compose.app.yaml (see "Run it in Docker" in the README).
 
 ARG NODE_IMAGE=node:26.14.0-trixie-slim
-ARG OLLAMA_IMAGE=ollama/ollama:0.40.21
+ARG OLLAMA_IMAGE=ollama/ollama:0.40.22
 ARG POSTGRES_IMAGE=pgvector/pgvector:0.8.7-pg18-trixie
 # cuda: Ollama with its CPU and NVIDIA CUDA libraries, using a GPU when the container gets one
 # (compose.gpu.yaml). cpu: the CPU libraries only, 2.5 GB smaller.
