@@ -9,10 +9,11 @@ A new installation comes with these sources configured ([node/sources.json](node
 | Source | What it has |
 |---|---|
 | [Breeze 3 Client (docs)](https://breeze.github.io/breeze-client-v3/) | The guides and the complete API reference of Breeze 3, the `breeze-client` npm package |
-| [Breeze 3 Server (docs)](https://breeze.github.io/breeze-server-v3/) | The guide to the Breeze .NET server, without its API reference |
+| [Breeze 3 Server (docs)](https://breeze.github.io/breeze-server-v3/) | The guide to the Breeze .NET server and its complete API reference |
 | [breeze-client-v3](https://github.com/Breeze/breeze-client-v3) | Breeze 3's code and tests, release notes and the changes from 2.x |
 | [breeze-server-v3](https://github.com/Breeze/breeze-server-v3) | The Breeze .NET server's code and tests, release notes and the changes from 7.x |
-| [IdeaBlade Validation](https://github.com/Breeze/ideablade-validation) | The docs and code of IdeaBlade Validation, for TypeScript clients and .NET servers |
+| [IdeaBlade Validation (docs)](https://breeze.github.io/ideablade-validation/) | The guides and the complete API reference of IdeaBlade Validation, for both the npm and the NuGet package |
+| [IdeaBlade Validation](https://github.com/Breeze/ideablade-validation) | Its repository: the code and tests, and the guides' Markdown |
 | [IdeaBlade Validation Editor](https://github.com/Breeze/ideablade-validation-editor) | The docs and code of the desktop editor for IdeaBlade Validation's metadata |
 | [TempHire (Angular)](https://github.com/Breeze/temphire.angular), [TempHire (React)](https://github.com/Breeze/temphire.react), [TempHire (Server)](https://github.com/Breeze/temphire.server) | The sample app for these libraries, with its Angular and React clients and its .NET server: the docs and code |
 
@@ -121,7 +122,7 @@ Start Docker and Ollama, then run these commands in the repository's root. They 
    npm start --prefix client
    ```
 
-   Open http://localhost:4300 and sign in. The sources are there with their pages: the first start downloaded the [store snapshot](#store-snapshot) (41 MB) and loaded it, so they can be searched at once. Each source updates itself once a week, counted from when the snapshot was made: with a snapshot older than a week, the updates start right away (one at a time) and embed only what changed since. **Update** on a source's **Ingestion** tab runs one now. Without the snapshot (offline, or `STORE_SNAPSHOT_URL=none`), the sources have no pages until they are updated: the first update of Breeze 3 Client (docs) takes about 6 minutes, and the repositories with their code take longer.
+   Open http://localhost:4300 and sign in. The sources are there with their pages: the first start downloaded the [store snapshot](#store-snapshot) (48 MB) and loaded it, so they can be searched at once. Each source updates itself once a week, counted from when the snapshot was made: with a snapshot older than a week, the updates start right away (one at a time) and embed only what changed since. **Update** on a source's **Ingestion** tab runs one now. Without the snapshot (offline, or `STORE_SNAPSHOT_URL=none`), the sources have no pages until they are updated: the first update of Breeze 3 Client (docs) takes about 6 minutes, and the repositories with their code take longer.
 
    Instead of the dev server, you can build the client once with `npm run build --prefix client`; the server then serves it at http://localhost:5280.
 
@@ -266,7 +267,7 @@ The URL decides how a source is read:
 | URL | Read as |
 |---|---|
 | `https://github.com/owner/repo/blob/main/README.md` (any Markdown file), or `https://github.com/owner/repo` for the README of the default branch | **Markdown on GitHub.** The crawl follows links to other Markdown files in the same repository and branch, in the starting file's folder or below; a link to a folder reads its README.md. Files come from raw.githubusercontent.com, so the repository must be public. Pages link to the files on github.com, with GitHub's anchors. |
-| Any other `https://` address | **A VitePress site**, starting from that page. The crawl follows links to pages in its folder or below. A site's API reference may be generated at build time and missing from its repository, so the published site is what's read. |
+| Any other `https://` address | **A VitePress site**, starting from that page, with any API reference that DocFX built into it. The crawl follows links to pages in its folder or below. A site's API reference may be generated at build time and missing from its repository, so the published site is what's read. |
 
 - **The name is what assistants pass** as `source`, so keep it short and recognizable (`Breeze 3 Client (docs)`). Names are unique, ignoring case.
 - **The description is what assistants are told** about the source when they connect: what the library is, and what to keep in mind (Breeze 3's says that it differs from Breeze 2.x). Keep it short: Claude Code cuts off the server's instructions after about 4,000 characters, and they hold every description first, then how to use the tools.
@@ -295,13 +296,13 @@ Each source's **Ingestion** tab starts and cancels its runs, shows their progres
 
 ### Store snapshot
 
-Embedding every source takes hours on a CPU (9,131 passages at about 25 a minute). A **store snapshot** skips that: a new database starts with the pages, passages and embeddings of the sources in [node/sources.json](node/sources.json), and can be searched at once. It is published as the asset of this repository's [store-snapshot release](https://github.com/Breeze/ideablade-docs/releases/tag/store-snapshot), and a new installation downloads it by itself.
+Embedding every source takes hours on a CPU (10,622 passages at about 25 a minute). A **store snapshot** skips that: a new database starts with the pages, passages and embeddings of the sources in [node/sources.json](node/sources.json), and can be searched at once. It is published as the asset of this repository's [store-snapshot release](https://github.com/Breeze/ideablade-docs/releases/tag/store-snapshot), and a new installation downloads it by itself.
 
-- **What it holds:** each source's pages and passages with their vectors, and nothing else: no users, password hashes, signing keys, OAuth data or ingestion history. It is `store.jsonl.gz`, gzipped JSON lines, with the vectors as their exact float32 values. All 9 sources make 41 MB (the vectors hardly compress); the database they make is about 95 MB.
+- **What it holds:** each source's pages and passages with their vectors, and nothing else: no users, password hashes, signing keys, OAuth data or ingestion history. It is `store.jsonl.gz`, gzipped JSON lines, with the vectors as their exact float32 values. All 10 sources make 48 MB (the vectors hardly compress); the database they make is about 114 MB.
 - **Loading it:** on the first start with a new database, after adding the sources of `sources.json`, the server loads `node/snapshot/store.jsonl.gz` if it's there, and otherwise downloads the release's (`STORE_SNAPSHOT_URL`, see [Settings](#settings)) to a temporary file it deletes afterwards. It loads each source with the same name and URL, and its log says what it loaded and what it left out, and why. If the download fails (offline, a firewall), the server starts without it, and the sources are ingested as before. For a database that already exists, `npm run load-snapshot` in `node/` (with the server stopped) loads it into the sources that have no pages yet, from the same places.
 - **What the admin client shows:** one run for each source, with **snapshot** in the By column, started when the snapshot was made, with every page new and every passage reused. Schedules count from it, so a source on the weekly schedule is updated at the first start if the snapshot is over a week old. Without the snapshot, a source with a schedule has no run yet, so its first update starts right away.
 - **An old snapshot is still useful.** The next update of a source treats the loaded pages as its own: it embeds only what changed since the snapshot, and re-splits pages if the chunker or `pipelineVersion` changed since. Loaded into an unchanged source, an update of IdeaBlade Validation found nothing to do. Vectors of another embedding model are never loaded.
-- **It isn't in the repository:** at 41 MB, every new snapshot would stay in its history for good, so `node/snapshot/*.gz` is gitignored.
+- **It isn't in the repository:** at 48 MB, every new snapshot would stay in its history for good, so `node/snapshot/*.gz` is gitignored.
 
 **Publishing a new snapshot,** after adding sources, changing the embedding model, or when the docs have changed a lot:
 
@@ -393,7 +394,7 @@ The server follows the authorization part of the [MCP specification of 2026-07-2
 | Folder | What's in it |
 |---|---|
 | [node/src/server](node/src/server) | The HTTP server: [app.ts](node/src/server/app.ts) (routes), [api.ts](node/src/server/api.ts) (admin API), [mcp.ts](node/src/server/mcp.ts) (tools), [sources.ts](node/src/server/sources.ts), [ingestion.ts](node/src/server/ingestion.ts), [search.ts](node/src/server/search.ts), [schema.ts](node/src/server/schema.ts) (migrations), [auth/](node/src/server/auth) |
-| [node/src/site](node/src/site) | Reading sources: [kinds.ts](node/src/site/kinds.ts) tells them apart by URL, [crawl.ts](node/src/site/crawl.ts) and [extract.ts](node/src/site/extract.ts) read VitePress sites, [github.ts](node/src/site/github.ts) reads Markdown on GitHub, [sections.ts](node/src/site/sections.ts) rebuilds each kind's anchors |
+| [node/src/site](node/src/site) | Reading sources: [kinds.ts](node/src/site/kinds.ts) tells them apart by URL, [crawl.ts](node/src/site/crawl.ts) and [extract.ts](node/src/site/extract.ts) read VitePress sites and DocFX API references, [github.ts](node/src/site/github.ts) reads Markdown on GitHub, [sections.ts](node/src/site/sections.ts) rebuilds each kind's anchors |
 | [node/src/chunkers](node/src/chunkers) | The chunkers the experiments compare; the server uses one of them |
 | [node/src/cli](node/src/cli), [node/evals](node/evals) | The retrieval experiments, and the commands that export sources and snapshots |
 | [node/snapshot](node/snapshot) | Where a local [store snapshot](#store-snapshot) goes; [snapshot.ts](node/src/server/snapshot.ts) writes, downloads and loads it |

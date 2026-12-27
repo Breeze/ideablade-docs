@@ -6,8 +6,8 @@ description: IdeaBlade's libraries and sample apps - Breeze (BreezeJS, the breez
 # IdeaBlade docs
 
 The `ideablade-docs` MCP server has the documentation of IdeaBlade's libraries, one **source**
-each: the Breeze 3 client's guides and complete API reference, the Breeze .NET server's guide, the
-docs of IdeaBlade Validation and of its editor, the TempHire sample apps, and whatever else its
+each: the guides and complete API references of the Breeze 3 client, the Breeze .NET server and
+IdeaBlade Validation, the docs of the validation editor, the TempHire sample apps, and whatever else its
 admins have added, several with their code. The server's instructions list the sources it has now.
 The docs are the **source of truth**. Most of what you remember about Breeze describes 1.x and 2.x, whose API
 differs, and IdeaBlade Validation is newer than what you remember, so base every API, option and
@@ -31,7 +31,7 @@ pattern you use on what the docs say.
 3. **Read around a passage** with `mcp__ideablade-docs__read_page` before writing code from it,
    passing the passage's `source` and path. A passage can leave out what is around it, such as
    setup, imports, limits, or that a type is deprecated.
-   - **API reference** (the Breeze client's `api/...`): read the member's section, not the page. Pass the
+   - **API reference** (`api/...` in the sources named "(docs)"): read the member's section, not the page. Pass the
      anchor after `#` in the passage's URL as `section` (`savechanges`), or the member's heading
      (`saveChanges()`). A section has the member's signatures, parameters, returns and notes; API
      pages run to 60,000 characters and more.
@@ -68,18 +68,25 @@ look in the installed package's types (`node_modules/breeze-client`,
 ## The server side
 
 For server code, such as controllers, `[BreezeQueryFilter]`, `EFPersistenceManager` and save
-interception (`BeforeSaveEntities`), search Breeze 3 Server (docs), the .NET server's guide. It has
-no API reference: for a member's signature or exact behavior, search breeze-server-v3 with
+interception (`BeforeSaveEntities`), search Breeze 3 Server (docs): the .NET server's guide, and its API
+reference under `api/...`. For what a member really does, search breeze-server-v3 with
 `search_code`. That source also has the Markdown the guide is made from (`docs/guide/...`), whose
 code samples are only references to other files, so read the guide's pages in Breeze 3 Server
 (docs) instead. Breeze 3 Client (docs) covers what a Breeze client expects from its server. For how
 a whole server is put together, with validation on save, search TempHire (Server).
 
+## IdeaBlade Validation
+
+Search IdeaBlade Validation (docs) first: it has the guides, and the API references of the npm
+package (`api/js/...`) and the NuGet package (`api/dotnet/...`). The IdeaBlade Validation source is
+its repository: search its code for what a validator really does, defaults and error messages. It
+has the same guides in Markdown (`docs/...`), so don't read a page in both.
+
 ## The validation editor
 
 For installing or using the IdeaBlade Validation Editor, its `.ivproj` project files, or its own
 code, search IdeaBlade Validation Editor. For the rules themselves, validators and the metadata
-format, search IdeaBlade Validation, also when the metadata is edited with the editor.
+format, search IdeaBlade Validation (docs), also when the metadata is edited with the editor.
 
 ## If the tools are missing or fail
 
@@ -98,6 +105,6 @@ If the tools are still missing or fail, tell the user, with what fits:
 Until they work, use the published docs in the same way, and say that you did:
 https://breeze.github.io/breeze-client-v3/ for Breeze,
 https://breeze.github.io/breeze-server-v3/ for the Breeze .NET server,
-https://github.com/Breeze/ideablade-validation for IdeaBlade Validation,
+https://breeze.github.io/ideablade-validation/ for IdeaBlade Validation,
 https://github.com/Breeze/ideablade-validation-editor for its editor. If you can't reach those
 either, say that what you write about these libraries is unverified.
