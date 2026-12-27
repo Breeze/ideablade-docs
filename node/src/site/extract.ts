@@ -1,5 +1,5 @@
-// Turns a page of a VitePress site into Markdown, divided into its heading sections. The rules
-// came from the retired .NET server (HtmlToMarkdown.cs and PageExtractor.cs).
+// Turns a page of a VitePress site, or of a DocFX API reference published with one, into Markdown,
+// divided into its heading sections. The VitePress rules came from the retired .NET server (HtmlToMarkdown.cs and PageExtractor.cs).
 
 import { createHash } from 'node:crypto';
 import { gfm } from '@joplin/turndown-plugin-gfm';
@@ -8,6 +8,9 @@ import TurndownService from 'turndown';
 
 /** A heading and what follows it, up to the next heading of any level. */
 export type Section = { level: number; heading: string; anchor: string | null; blocks: string[] };
+
+/** Marks a heading's id in a page's Markdown, where it can't be rebuilt from the text (see sections.ts). */
+const withId = (section: Section) => (section.anchor ? { ...section, heading: `${section.heading} {#${section.anchor}}` } : section);
 
 export type Page = {
   path: string;
@@ -59,8 +62,12 @@ export function parse(html: string) {
 export function extract(document: ReturnType<typeof parse>, url: URL, path: string): Page | null {
   // The home page has its content in .VPHome, every other page in .vp-doc. The home page can have
   // a .vp-doc inside .VPHome too, so look for the outer one first.
-  const root = (document.querySelector('.VPHome') ?? document.querySelector('main .vp-doc')) as Element | null;
+  const vitepress = (document.querySelector('.VPHome') ?? document.querySelector('main .vp-doc')) as Element | null;
+  // DocFX marks what a page is about with data-uid, empty on its conceptual pages.
+  const docfx = vitepress ? null : (document.querySelector('main article[data-uid]') as Element | null);
+  const root = vitepress ?? docfx;
   if (!root) return null;
+  if (docfx) cleanDocfx(docfx);
   clean(root, url);
 
   const sections: Section[] = [];
@@ -88,7 +95,9 @@ export function extract(document: ReturnType<typeof parse>, url: URL, path: stri
     url: url.href,
     title,
     section: path.includes('/') && path.indexOf('/') > 0 ? path.slice(0, path.indexOf('/')) : 'home',
-    markdown: sections.flatMap(render).join('\n\n'),
+    // DocFX's ids hold a member's full signature. They are only in the page's text, for read_page:
+    // in the sections, which become passages, they would only get in the way of a search.
+    markdown: sections.flatMap((s) => render(docfx ? withId(s) : s)).join('\n\n'),
     sections,
   };
 }
@@ -96,6 +105,38 @@ export function extract(document: ReturnType<typeof parse>, url: URL, path: stri
 export const render = (section: Section): string[] => [`${'#'.repeat(section.level)} ${section.heading}`, ...section.blocks];
 
 export const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+
+/** Makes a DocFX page look like the others: lists for its definition lists, and languages on its code. */
+function cleanDocfx(root: Element) {
+  // The members every object has, and the links to the source, which change with its lines.
+  for (const e of root.querySelectorAll('.inheritedMembers, .header-action')) e.remove();
+
+  for (const code of root.querySelectorAll('pre > code[class*="lang-"]')) {
+    const language = [...code.classList].find((c) => c.startsWith('lang-'))!.slice('lang-'.length);
+    const div = root.ownerDocument.createElement('div');
+    div.className = `language-${language}`;
+    const pre = code.parentElement!;
+    pre.replaceWith(div);
+    div.append(pre);
+  }
+
+  // Parameters, return values and a namespace's types: each term with its description.
+  for (const dl of root.querySelectorAll('dl')) {
+    const ul = root.ownerDocument.createElement('ul');
+    let item: Element | null = null;
+    for (const child of [...dl.children] as Element[]) {
+      if (child.tagName === 'DT' || !item) {
+        item = root.ownerDocument.createElement('li') as Element;
+        ul.append(item);
+        item.append(...child.childNodes);
+      } else if (child.textContent.trim()) {
+        const only = child.children.length === 1 && child.firstElementChild!.tagName === 'P' ? child.firstElementChild! : child;
+        item.append(': ', ...only.childNodes);
+      }
+    }
+    dl.replaceWith(ul);
+  }
+}
 
 /** Removes what is only there for show, and makes the rest convert cleanly. */
 function clean(root: Element, url: URL) {

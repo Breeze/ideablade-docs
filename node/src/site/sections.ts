@@ -4,7 +4,9 @@
 //
 // Pages are stored as Markdown without heading ids, so anchors are rebuilt from the headings the
 // way the source's site makes them. For VitePress, checked against all 5,853 anchors on the Breeze
-// 3 site (2026-12-04), duplicates (parameters, parameters-1, ...) included.
+// 3 site (2026-12-04), duplicates (parameters, parameters-1, ...) included. DocFX's ids hold a
+// member's full signature and can't be rebuilt, so the extractor writes them after the heading:
+// ### Name {#id}.
 
 import type { SourceKind } from './kinds.ts';
 
@@ -58,7 +60,13 @@ export function headings(markdown: string, kind: SourceKind): Heading[] {
     if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
     const match = fenced ? null : /^(#{1,6}) (.+)$/.exec(line);
     if (match) {
-      const text = plain(match[2]!.trim());
+      const [, title, id] = /^(.*?)(?: \{#([^{}\s]+)\})?$/.exec(match[2]!.trim())!;
+      const text = plain(title!);
+      if (id) {
+        result.push({ level: match[1]!.length, text, anchor: id, start: offset });
+        offset += line.length + 1;
+        continue;
+      }
       const base = slugify(text);
       const count = seen.get(base) ?? 0;
       seen.set(base, count + 1);
@@ -83,7 +91,7 @@ export function findSection(
   const wanted = name.trim().replace(/^.*#/, '');
   const loose = (text: string) => text.toLowerCase().replace(/\(\)$/, '').trim();
   const index = [
-    all.findIndex((h) => h.anchor === wanted.toLowerCase()),
+    all.findIndex((h) => h.anchor.toLowerCase() === wanted.toLowerCase()),
     all.findIndex((h) => loose(h.text) === loose(wanted)),
   ].find((i) => i >= 0);
   if (index === undefined) return undefined;

@@ -11,7 +11,7 @@ export type SourceKind = (typeof sourceKinds)[number];
 /**
  * A Markdown file on GitHub (https://github.com/owner/repo/blob/branch/README.md) is crawled
  * through its links to other Markdown files in the repository; any other https address is the
- * entry page of a VitePress site. Throws with a message for the admin if the address won't do.
+ * entry page of a VitePress or DocFX site. Throws with a message for the admin if the address won't do.
  */
 export function detectKind(url: string): SourceKind {
   let parsed: URL;

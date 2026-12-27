@@ -168,7 +168,7 @@ export function errorMessage(error: unknown): string {
 
 /** What a source's kind means, for people. */
 export const kindLabels: Record<SourceKind, string> = {
-  site: 'VitePress site',
+  site: 'Documentation site',
   github: 'Markdown on GitHub',
 };
 

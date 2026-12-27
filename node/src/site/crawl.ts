@@ -1,4 +1,5 @@
-// Reads a published VitePress site by following its links from the entry page. Such a site may
+// Reads a published VitePress site by following its links from the entry page, including a DocFX API
+// reference published in one of its folders. Such a site may
 // have no sitemap, and its API reference may be generated at build time, so it isn't in the Git
 // repository either.
 
@@ -35,7 +36,7 @@ export async function crawlSite(
   }
 
   if (!pages.has(entry.pathname.slice(base.pathname.length)))
-    throw new Error(`${entry.href} has no documentation content. Is it a VitePress site?`);
+    throw new Error(`${entry.href} has no documentation content. Is it a VitePress or DocFX site?`);
   return [...pages.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
@@ -93,6 +94,9 @@ export function normalize(link: URL, base: URL): URL | null {
   if (link.protocol !== base.protocol || link.host !== base.host) return null;
 
   let path = link.pathname;
+  // DocFX names a page after its type, such as IdeaBlade.Validation.ValidationError.html. Without
+  // the .html, nothing would tell it from a file that isn't a page.
+  if (/[^/]*\.[^/]*\.html$/.test(path)) return path.startsWith(base.pathname) ? new URL(path, base) : null;
   if (path.endsWith('.html')) path = path.slice(0, -'.html'.length);
   if (path.endsWith('/index')) path = path.slice(0, -'index'.length);
   if (path + '/' === base.pathname) path = base.pathname;

@@ -59,7 +59,14 @@
     {
       "name": "Breeze 3 Server (docs)",
       "url": "https://breeze.github.io/breeze-server-v3/",
-      "description": "The guide to Breeze's .NET server, version 8 (NuGet Breeze.AspNetCore.NetCore, Breeze.Persistence.EFCore, Breeze.Persistence.NH): getting started, the PersistenceManager, querying, saving, metadata, security, error handling, and which client and server versions work together. Search it first for the server side of a Breeze app. It has no API reference: for that, search the code in breeze-server-v3.",
+      "description": "The guide to Breeze's .NET server, version 8 (NuGet Breeze.AspNetCore.NetCore, Breeze.Persistence.EFCore, Breeze.Persistence.NH), and its complete API reference: getting started, the PersistenceManager, querying, saving, metadata, security, error handling, and which client and server versions work together. Search it first for the server side of a Breeze app.",
+      "includeCode": false,
+      "updateEveryHours": 168
+    },
+    {
+      "name": "IdeaBlade Validation (docs)",
+      "url": "https://breeze.github.io/ideablade-validation/",
+      "description": "The IdeaBlade Validation site: the guides (concepts, metadata, validators, expressions, Angular, React, Breeze, .NET) and the complete API references of the npm package ideablade-validation and the NuGet package IdeaBlade.Validation. Search it first for how to use the library, and for any TypeScript or .NET API.",
       "includeCode": false,
       "updateEveryHours": 168
     }
