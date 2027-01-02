@@ -1,7 +1,12 @@
 // Checks the whole sign-in from outside, as a client would: discovery, registration, consent,
 // tokens, the MCP tools and the admin API, and above all what must be refused.
 // The checks of the retired .NET server, through oidc-provider's sign-in and consent pages.
-// Needs the server running in development. Usage: node scripts/oauth-check.mjs
+// Needs the server running in development, and the same database settings as the server: it makes
+// refresh tokens look older, and runs the app itself to cut it off from a client's site.
+// Usage: node --env-file-if-exists=.env scripts/oauth-check.mjs
+import { once } from 'node:events';
+import { pool } from '../src/db.ts';
+import { createApp } from '../src/server/app.ts';
 import {
   api, authorizeUrl, browse, callMcp, follow, formAction, getTokens, hiddenFields, mcp, origin, post, signIn,
 } from './oauth-client.mjs';
@@ -83,7 +88,7 @@ const searched = await callTool('search_docs', { query: 'EntityManager.saveChang
 check('search_docs finds passages, by meaning too',
   !searched?.isError && textOf(searched).includes('saveChanges') && !textOf(searched).includes('unavailable'),
   textOf(searched).slice(0, 200));
-check('read_page returns a page', textOf(await callTool('read_page', { path: 'guide/querying' })).includes('# Querying'));
+check('read_page returns a page', textOf(await callTool('read_page', { path: 'query/predicates' })).includes('# Where clauses'));
 check('list_pages lists a section', textOf(await callTool('list_pages', { section: 'query' })).includes('query/predicates'));
 check('read_page says when there is no such page', (await callTool('read_page', { path: 'missing' }))?.isError === true);
 
@@ -145,6 +150,7 @@ check('reusing a code revokes its tokens', (await callMcp(refreshed.access_token
 
 // Claude Code's own metadata document. It lists loopback addresses without a port. Its request is
 // the one Claude Code sends: prompt=consent keeps offline_access in it, which consent must grant.
+const claudeCodeTokens = [];
 for (const host of ['localhost', '127.0.0.1']) {
   const result = await getTokens({
     ...base, client_id: claudeCode, redirect_uri: `http://${host}:51234/callback`, prompt: 'consent',
@@ -152,7 +158,95 @@ for (const host of ['localhost', '127.0.0.1']) {
   check(`Claude Code's request works, on any ${host} port`,
     !!result.access_token && !!result.refresh_token && (await callMcp(result.access_token, 'tools/list')).response.ok,
     JSON.stringify(result));
+  claudeCodeTokens.push(result);
 }
+
+// Reusing a refresh token. Claude Code can lose the answer to a refresh, or send a token twice.
+const refreshAt = async (server, token) => {
+  const response = await fetch(`${server}/connect/token`, {
+    method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: token, client_id: claudeCode }),
+  });
+  return { status: response.status, ...(await response.json()) };
+};
+const mcpStatus = async token => (await callMcp(token, 'tools/list')).response.status;
+/** As if the token had been used this much earlier. An opaque token is its own id in the database. */
+const ageUse = async (token, seconds) => {
+  const { rowCount } = await pool.query(
+    `UPDATE oidc_payloads SET consumed_at = consumed_at - make_interval(secs => $2)
+     WHERE id = $1 AND type = 'RefreshToken' AND consumed_at IS NOT NULL`, [token, seconds]);
+  if (rowCount !== 1) throw new Error('The used refresh token is not in this database. Does the server use another DATABASE_URL?');
+};
+const [forOutage, { refresh_token: used }] = claudeCodeTokens;
+const first = await refreshAt(origin, used);
+const second = await refreshAt(origin, used);
+check('a used refresh token works again at once', !!second.refresh_token && second.refresh_token !== first.refresh_token
+  && await mcpStatus(second.access_token) === 200, JSON.stringify(second));
+check('the first answer still works too', await mcpStatus(first.access_token) === 200);
+await ageUse(used, 40);
+const third = await refreshAt(origin, used);
+check('a used refresh token works for a minute', !!third.access_token, JSON.stringify(third));
+await ageUse(used, 21);
+const late = await refreshAt(origin, used);
+check('after a minute it is refused, however often it was used', late.status === 400 && late.error === 'invalid_grant',
+  JSON.stringify(late));
+check('and that revokes the access tokens',
+  (await Promise.all([first, second, third].map(t => mcpStatus(t.access_token)))).every(s => s === 401));
+check('and the refresh tokens',
+  (await Promise.all([first, second, third].map(t => refreshAt(origin, t.refresh_token)))).every(t => t.error === 'invalid_grant'));
+
+// A client's site that can't be reached. The app runs in this process, on the same database, with
+// the fetch of Claude Code's document replaced. Each new app starts without oidc-provider's cache
+// of documents, so it has to fetch again.
+const realFetch = globalThis.fetch;
+const realWarn = console.warn;
+const realNow = Date.now;
+let refreshToken = forOutage.refresh_token;
+async function refreshWith(answer, now = realNow) {
+  const server = (await createApp()).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const warnings = [];
+  globalThis.fetch = (url, options) => String(url) === claudeCode ? answer(url, options) : realFetch(url, options);
+  console.warn = (...args) => warnings.push(args.join(' '));
+  Date.now = now;
+  try {
+    const result = await refreshAt(`http://127.0.0.1:${server.address().port}`, refreshToken);
+    refreshToken = result.refresh_token ?? refreshToken;
+    return { ...result, log: warnings.filter(w => w.includes(claudeCode)).join('\n') };
+  } finally {
+    globalThis.fetch = realFetch;
+    console.warn = realWarn;
+    Date.now = realNow;
+    server.closeAllConnections();
+    server.close();
+  }
+}
+const unreachable = async () => { throw new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND claude.ai') }); };
+const brokenOff = async () => new Response(new ReadableStream({
+  start(controller) { controller.enqueue(new TextEncoder().encode('{')); controller.error(new Error('terminated')); },
+}));
+const never = await refreshWith(unreachable);
+check('a document that was never fetched is refused, and logged',
+  never.error === 'invalid_client' && never.log.includes('ENOTFOUND') && never.log.includes('no recent one'), JSON.stringify(never));
+const reachable = await refreshWith(realFetch);
+check('a refresh works with the document fetched', !!reachable.access_token && !reachable.log, JSON.stringify(reachable));
+for (const [name, answer, logged] of [
+  ['an unreachable site', unreachable, 'ENOTFOUND'],
+  ['a 503', async () => new Response('down', { status: 503 }), 'status 503'],
+  ['a connection that breaks off', brokenOff, 'terminated'],
+]) {
+  const result = await refreshWith(answer);
+  check(`${name} does not end a sign-in, and is logged`,
+    !!result.access_token && result.log.includes(logged) && result.log.includes('Using the one from'), JSON.stringify(result));
+}
+const stale = await refreshWith(unreachable, () => realNow() + 8 * 24 * 60 * 60 * 1000);
+check('a document from over a week ago is not used', stale.error === 'invalid_client' && stale.log.includes('no recent one'),
+  JSON.stringify(stale));
+const gone = await refreshWith(async () => new Response(null, { status: 404 }));
+check('a document that is gone is refused, and logged',
+  gone.error === 'invalid_client' && gone.log.includes('status 404'), JSON.stringify(gone));
+const afterGone = await refreshWith(unreachable);
+check('and an outage does not bring it back', afterGone.error === 'invalid_client' && afterGone.log.includes('no recent one'),
+  JSON.stringify(afterGone));
 
 // The admin client
 const admin = await getTokens({
@@ -176,4 +270,5 @@ check('signing out ends the sign-in on the server',
   /name="Password"/.test(await afterSignOut.text()), afterSignOut.headers.get('location'));
 
 console.log(failures === 0 ? '\nEverything passed.' : `\n${failures} check(s) failed.`);
+await pool.end();
 process.exitCode = failures === 0 ? 0 : 1;

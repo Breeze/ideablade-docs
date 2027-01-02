@@ -113,7 +113,8 @@ export async function createProvider(): Promise<Provider> {
       Grant: 14 * 24 * 60 * 60,
       RefreshToken: 14 * 24 * 60 * 60,
     },
-    // Replaced at each use. Using an old one again revokes everything issued with it.
+    // Replaced at each use. Using an old one again revokes everything issued with it, except in the
+    // first minute (refreshTokenGraceSeconds in adapter.ts).
     rotateRefreshToken: true,
     /**
      * Every client here may use refresh tokens, and gets one. oidc-provider would require
@@ -238,6 +239,36 @@ export async function createProvider(): Promise<Provider> {
 }
 
 const maxDocumentBytes = 16 * 1024;
+const maxKeptDocuments = 100;
+/** Longer than a weekend asleep: a laptop that wakes up often has no network yet. */
+const keepDocumentsFor = 7 * 24 * 60 * 60 * 1000;
+/** The last good document of each client, by its URL; the one fetched longest ago comes first. */
+const keptDocuments = new Map<string, { text: string; fetchedAt: number }>();
+
+function keepDocument(url: string, text: string) {
+  keptDocuments.delete(url);
+  keptDocuments.set(url, { text, fetchedAt: Date.now() });
+  if (keptDocuments.size > maxKeptDocuments) keptDocuments.delete(keptDocuments.keys().next().value!);
+}
+
+/** Logs why a document couldn't be fetched, and returns the kept one if there is one. */
+function documentFromBefore(url: string, reason: string): Response | undefined {
+  const kept = keptDocuments.get(url);
+  const usable = kept && Date.now() - kept.fetchedAt < keepDocumentsFor ? kept : undefined;
+  console.warn(
+    `Client metadata document ${url.slice(0, 200)} could not be fetched: ${reason}. ` +
+      (usable ? `Using the one from ${new Date(usable.fetchedAt).toISOString()}.` : 'There is no recent one to use instead.'),
+  );
+  // Cached briefly, so the real one is tried again soon.
+  return usable && new Response(usable.text, { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=60' } });
+}
+
+/** "fetch failed" alone says nothing; the cause has the reason, such as ENOTFOUND. */
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const cause = error.cause as NodeJS.ErrnoException | undefined;
+  return cause instanceof Error ? `${error.message} (${cause.message || cause.code || cause.name})` : error.message;
+}
 
 /**
  * oidc-provider's only outgoing request here is for client metadata documents. The options carry
@@ -246,23 +277,47 @@ const maxDocumentBytes = 16 * 1024;
  * A document whose redirect URIs are all on this computer describes a native app, and gets any
  * port on them (RFC 8252, 7.3), as on the .NET server. Claude Code's lists http://localhost/callback
  * without saying so, and picks a free port each time.
+ *
+ * oidc-provider answers a failed fetch with invalid_client, which makes Claude Code drop its
+ * sign-in. So when the client's site can't be reached or has a server error (5xx), the last good
+ * document is used. Any other answer, such as a 404, counts: the client may have been withdrawn.
  */
 async function fetchMetadataDocument(input: string | URL | Request, init?: RequestInit): Promise<Response> {
-  const response = await fetch(input, init);
-  if (!response.ok || !response.body) return response;
-
+  const url = input instanceof Request ? input.url : String(input);
   const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-    size += chunk.length;
-    if (size > maxDocumentBytes) return new Response(null, { status: 413 });
-    chunks.push(chunk);
+  let response: Response;
+  try {
+    response = await fetch(input, init);
+    if (response.status >= 500) {
+      await response.body?.cancel();
+      return documentFromBefore(url, `status ${response.status}`) ?? response;
+    }
+    if (!response.ok || !response.body) {
+      // Withdrawn: a later outage must not bring it back.
+      if (response.status === 404 || response.status === 410) keptDocuments.delete(url);
+      console.warn(`Client metadata document ${url.slice(0, 200)} was refused: status ${response.status}.`);
+      return response;
+    }
+    let size = 0;
+    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+      size += chunk.length;
+      if (size > maxDocumentBytes) {
+        console.warn(`Client metadata document ${url.slice(0, 200)} was refused: over ${maxDocumentBytes} bytes.`);
+        return new Response(null, { status: 413 });
+      }
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    const kept = documentFromBefore(url, describeError(error));
+    if (kept) return kept;
+    throw error;
   }
   const text = Buffer.concat(chunks).toString('utf8');
   let document: unknown;
   try {
     document = JSON.parse(text);
   } catch {
+    console.warn(`Client metadata document ${url.slice(0, 200)} was refused: not JSON.`);
     return new Response(text, { status: response.status, headers: response.headers });
   }
   if (document && typeof document === 'object' && !Array.isArray(document)) {
@@ -274,7 +329,10 @@ async function fetchMetadataDocument(input: string | URL | Request, init?: Reque
   const headers = new Headers(response.headers);
   headers.delete('content-length');
   headers.delete('content-encoding');
-  return new Response(JSON.stringify(document), { status: response.status, headers });
+  const result = JSON.stringify(document);
+  // oidc-provider refuses a document that names another client, so that one isn't worth keeping.
+  if ((document as { client_id?: unknown } | null)?.client_id === url) keepDocument(url, result);
+  return new Response(result, { status: response.status, headers });
 }
 
 export const escapeHtml = (text: string) =>

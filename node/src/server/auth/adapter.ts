@@ -4,6 +4,13 @@
 import type { Adapter, AdapterPayload } from 'oidc-provider';
 import { pool } from '../../db.ts';
 
+/**
+ * How long a used refresh token still works. A client can lose the answer to a refresh (Claude
+ * Code ending halfway), or two of its processes can send the same token; without this, the second
+ * use would sign the user out. Reuse after it still revokes the whole grant (see find).
+ */
+const refreshTokenGraceSeconds = 60;
+
 export class PostgresAdapter implements Adapter {
   private readonly type: string;
 
@@ -22,9 +29,9 @@ export class PostgresAdapter implements Adapter {
 
   private async findWhere(column: 'id' | 'uid', value: string): Promise<AdapterPayload | undefined> {
     const { rows } = await pool.query(
-      `SELECT payload, consumed_at IS NOT NULL AS consumed FROM oidc_payloads
+      `SELECT payload, COALESCE(consumed_at <= now() - make_interval(secs => $3), false) AS consumed FROM oidc_payloads
        WHERE ${column} = $1 AND type = $2 AND (expires_at IS NULL OR expires_at > now())`,
-      [value, this.type],
+      [value, this.type, this.type === 'RefreshToken' ? refreshTokenGraceSeconds : 0],
     );
     const row = rows[0] as { payload: AdapterPayload; consumed: boolean } | undefined;
     return row && { ...row.payload, ...(row.consumed && { consumed: true }) };
@@ -43,8 +50,9 @@ export class PostgresAdapter implements Adapter {
     return undefined;
   }
 
+  /** Keeps the time of the first use, so that reusing a refresh token doesn't extend its grace period. */
   async consume(id: string): Promise<void> {
-    await pool.query('UPDATE oidc_payloads SET consumed_at = now() WHERE id = $1 AND type = $2', [id, this.type]);
+    await pool.query('UPDATE oidc_payloads SET consumed_at = COALESCE(consumed_at, now()) WHERE id = $1 AND type = $2', [id, this.type]);
   }
 
   async destroy(id: string): Promise<void> {
