@@ -375,11 +375,16 @@ The OAuth server's keys are made at the first start and kept in the database (`s
 
 Refresh tokens are issued to every client, whether or not it asks for `offline_access`: oidc-provider drops that scope from requests without `prompt=consent` (an OpenID Connect rule), and the admin client doesn't send that prompt. Claude Code does, and its consent grants `offline_access` too.
 
+Two things keep Claude Code signed in when something goes wrong during a refresh:
+
+- **A used refresh token works for another 60 seconds** (`refreshTokenGraceSeconds` in [adapter.ts](node/src/server/auth/adapter.ts)), counted from its first use. Claude Code can end before it stores the new token, or two sessions can send the same one. After that, using it again revokes every token of that sign-in, because it may have been stolen. The price: someone who steals a refresh token and uses it within a minute of its first use isn't noticed by that check.
+- **The last good client metadata document is used for up to 7 days** when the client's site can't be reached or answers with a 5xx error ([provider.ts](node/src/server/auth/provider.ts)). Claude Code's client id is the address of such a document, and without it the server would answer `invalid_client`, which makes Claude Code drop its sign-in. Any other answer still refuses the client, and a 404 or 410 also drops the kept document. Every failed fetch is logged, in a line starting `Client metadata document`. The documents are kept in memory, so after a restart the first fetch has to succeed.
+
 ## Security
 
 The server follows the authorization part of the [MCP specification of 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization):
 
-- **Flow:** authorization code with PKCE, S256 only. Access tokens are opaque and stored, so revoking one, changing a password or deleting a user ends them at once. Refresh tokens are replaced at each use.
+- **Flow:** authorization code with PKCE, S256 only. Access tokens are opaque and stored, so revoking one, changing a password or deleting a user ends them at once. Refresh tokens are replaced at each use, and reusing an old one revokes the sign-in, after a [grace period](#settings) of 60 seconds.
 - **Discovery:** Protected Resource Metadata, authorization server metadata, and the `iss` parameter in responses.
 - **One resource per token:** a token for `/mcp` is refused at `/api`, and the other way round. MCP clients can't get a token for the API. The API also needs an administrator, and neither accepts the sign-in cookie.
 - **Client registration:** Client ID Metadata Documents (oidc-provider's experimental support; a document whose redirect URIs are all on loopback counts as a native app, so any port works), and Dynamic Client Registration for older clients, which MCP has deprecated.
@@ -426,7 +431,7 @@ In `node/`, with the server running in development and the store filled. Wait a 
 
 | Command | What it checks |
 |---|---|
-| `node scripts/oauth-check.mjs` | Sign-in from discovery to tool calls, and above all what must be refused. It needs internet access, because it signs in with Claude Code's own published metadata document, and the Breeze 3 site as a source with pages, under any name. |
+| `node --env-file-if-exists=.env scripts/oauth-check.mjs` | Sign-in from discovery to tool calls, reused refresh tokens, a client's site that can't be reached, and above all what must be refused. It needs the server's database settings (and `PUBLIC_URL`, if set), internet access (it signs in with Claude Code's own published metadata document), and the Breeze 3 site as a source with pages, under any name. |
 | `node scripts/sources-check.mjs` | The sources: what the admin API refuses, runs per source, the queue across sources, the schedule, and the MCP tools across sources. It adds and ingests the IdeaBlade Validation source if there isn't one. |
 | `npm run typecheck` | The server's types. There are no unit tests for the server; the admin client's are `npm test --prefix client` (from the root). |
 | `claude plugin validate .` (from the root) | The plugin marketplace. |
